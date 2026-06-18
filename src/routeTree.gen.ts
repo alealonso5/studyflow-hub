@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as DocumentosRouteImport } from './routes/documentos'
+import { Route as CalendarioRouteImport } from './routes/calendario'
 import { Route as AsignaturasRouteImport } from './routes/asignaturas'
 import { Route as IndexRouteImport } from './routes/index'
 
 const DocumentosRoute = DocumentosRouteImport.update({
   id: '/documentos',
   path: '/documentos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalendarioRoute = CalendarioRouteImport.update({
+  id: '/calendario',
+  path: '/calendario',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AsignaturasRoute = AsignaturasRouteImport.update({
@@ -32,30 +38,34 @@ const IndexRoute = IndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/asignaturas': typeof AsignaturasRoute
+  '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/asignaturas': typeof AsignaturasRoute
+  '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/asignaturas': typeof AsignaturasRoute
+  '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/asignaturas' | '/documentos'
+  fullPaths: '/' | '/asignaturas' | '/calendario' | '/documentos'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/asignaturas' | '/documentos'
-  id: '__root__' | '/' | '/asignaturas' | '/documentos'
+  to: '/' | '/asignaturas' | '/calendario' | '/documentos'
+  id: '__root__' | '/' | '/asignaturas' | '/calendario' | '/documentos'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AsignaturasRoute: typeof AsignaturasRoute
+  CalendarioRoute: typeof CalendarioRoute
   DocumentosRoute: typeof DocumentosRoute
 }
 
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/documentos'
       fullPath: '/documentos'
       preLoaderRoute: typeof DocumentosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calendario': {
+      id: '/calendario'
+      path: '/calendario'
+      fullPath: '/calendario'
+      preLoaderRoute: typeof CalendarioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/asignaturas': {
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AsignaturasRoute: AsignaturasRoute,
+  CalendarioRoute: CalendarioRoute,
   DocumentosRoute: DocumentosRoute,
 }
 export const routeTree = rootRouteImport
