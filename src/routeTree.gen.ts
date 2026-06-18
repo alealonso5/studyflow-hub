@@ -9,9 +9,15 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as AsignaturasRouteImport } from './routes/asignaturas'
 import { Route as IndexRouteImport } from './routes/index'
 
+const DocumentosRoute = DocumentosRouteImport.update({
+  id: '/documentos',
+  path: '/documentos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AsignaturasRoute = AsignaturasRouteImport.update({
   id: '/asignaturas',
   path: '/asignaturas',
@@ -26,31 +32,42 @@ const IndexRoute = IndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/asignaturas': typeof AsignaturasRoute
+  '/documentos': typeof DocumentosRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/asignaturas': typeof AsignaturasRoute
+  '/documentos': typeof DocumentosRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/asignaturas': typeof AsignaturasRoute
+  '/documentos': typeof DocumentosRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/asignaturas'
+  fullPaths: '/' | '/asignaturas' | '/documentos'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/asignaturas'
-  id: '__root__' | '/' | '/asignaturas'
+  to: '/' | '/asignaturas' | '/documentos'
+  id: '__root__' | '/' | '/asignaturas' | '/documentos'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AsignaturasRoute: typeof AsignaturasRoute
+  DocumentosRoute: typeof DocumentosRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/documentos': {
+      id: '/documentos'
+      path: '/documentos'
+      fullPath: '/documentos'
+      preLoaderRoute: typeof DocumentosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/asignaturas': {
       id: '/asignaturas'
       path: '/asignaturas'
@@ -71,6 +88,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AsignaturasRoute: AsignaturasRoute,
+  DocumentosRoute: DocumentosRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
