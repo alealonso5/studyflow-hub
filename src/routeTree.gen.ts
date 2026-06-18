@@ -9,11 +9,17 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as PlanRouteImport } from './routes/plan'
 import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as CalendarioRouteImport } from './routes/calendario'
 import { Route as AsignaturasRouteImport } from './routes/asignaturas'
 import { Route as IndexRouteImport } from './routes/index'
 
+const PlanRoute = PlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocumentosRoute = DocumentosRouteImport.update({
   id: '/documentos',
   path: '/documentos',
@@ -40,12 +46,14 @@ export interface FileRoutesByFullPath {
   '/asignaturas': typeof AsignaturasRoute
   '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
+  '/plan': typeof PlanRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/asignaturas': typeof AsignaturasRoute
   '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
+  '/plan': typeof PlanRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,20 @@ export interface FileRoutesById {
   '/asignaturas': typeof AsignaturasRoute
   '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
+  '/plan': typeof PlanRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/asignaturas' | '/calendario' | '/documentos'
+  fullPaths: '/' | '/asignaturas' | '/calendario' | '/documentos' | '/plan'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/asignaturas' | '/calendario' | '/documentos'
-  id: '__root__' | '/' | '/asignaturas' | '/calendario' | '/documentos'
+  to: '/' | '/asignaturas' | '/calendario' | '/documentos' | '/plan'
+  id:
+    | '__root__'
+    | '/'
+    | '/asignaturas'
+    | '/calendario'
+    | '/documentos'
+    | '/plan'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,10 +82,18 @@ export interface RootRouteChildren {
   AsignaturasRoute: typeof AsignaturasRoute
   CalendarioRoute: typeof CalendarioRoute
   DocumentosRoute: typeof DocumentosRoute
+  PlanRoute: typeof PlanRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/plan': {
+      id: '/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof PlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/documentos': {
       id: '/documentos'
       path: '/documentos'
@@ -107,6 +130,7 @@ const rootRouteChildren: RootRouteChildren = {
   AsignaturasRoute: AsignaturasRoute,
   CalendarioRoute: CalendarioRoute,
   DocumentosRoute: DocumentosRoute,
+  PlanRoute: PlanRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
