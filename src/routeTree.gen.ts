@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as PlanRouteImport } from './routes/plan'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as CalendarioRouteImport } from './routes/calendario'
 import { Route as AsignaturasRouteImport } from './routes/asignaturas'
@@ -18,6 +19,11 @@ import { Route as IndexRouteImport } from './routes/index'
 const PlanRoute = PlanRouteImport.update({
   id: '/plan',
   path: '/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocumentosRoute = DocumentosRouteImport.update({
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/asignaturas': typeof AsignaturasRoute
   '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
+  '/login': typeof LoginRoute
   '/plan': typeof PlanRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/asignaturas': typeof AsignaturasRoute
   '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
+  '/login': typeof LoginRoute
   '/plan': typeof PlanRoute
 }
 export interface FileRoutesById {
@@ -61,19 +69,27 @@ export interface FileRoutesById {
   '/asignaturas': typeof AsignaturasRoute
   '/calendario': typeof CalendarioRoute
   '/documentos': typeof DocumentosRoute
+  '/login': typeof LoginRoute
   '/plan': typeof PlanRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/asignaturas' | '/calendario' | '/documentos' | '/plan'
+  fullPaths:
+    | '/'
+    | '/asignaturas'
+    | '/calendario'
+    | '/documentos'
+    | '/login'
+    | '/plan'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/asignaturas' | '/calendario' | '/documentos' | '/plan'
+  to: '/' | '/asignaturas' | '/calendario' | '/documentos' | '/login' | '/plan'
   id:
     | '__root__'
     | '/'
     | '/asignaturas'
     | '/calendario'
     | '/documentos'
+    | '/login'
     | '/plan'
   fileRoutesById: FileRoutesById
 }
@@ -82,6 +98,7 @@ export interface RootRouteChildren {
   AsignaturasRoute: typeof AsignaturasRoute
   CalendarioRoute: typeof CalendarioRoute
   DocumentosRoute: typeof DocumentosRoute
+  LoginRoute: typeof LoginRoute
   PlanRoute: typeof PlanRoute
 }
 
@@ -92,6 +109,13 @@ declare module '@tanstack/react-router' {
       path: '/plan'
       fullPath: '/plan'
       preLoaderRoute: typeof PlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/documentos': {
@@ -130,8 +154,19 @@ const rootRouteChildren: RootRouteChildren = {
   AsignaturasRoute: AsignaturasRoute,
   CalendarioRoute: CalendarioRoute,
   DocumentosRoute: DocumentosRoute,
+  LoginRoute: LoginRoute,
   PlanRoute: PlanRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

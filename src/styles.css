@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system — Academia (premium educational SaaS)
- * Navy sidebar, soft light canvas, academic blue, study green.
- * All colors in oklch. Never hardcode colors in components.
+ * Design system - Academia
+ * Premium academic workspace: navy navigation, soft light canvas,
+ * academic blue actions, and green completion states.
  */
 
 @theme inline {
@@ -66,40 +66,42 @@
 
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --shadow-soft: 0 1px 2px 0 oklch(0.21 0.04 265 / 0.04), 0 4px 16px -4px oklch(0.21 0.04 265 / 0.08);
-  --shadow-card: 0 1px 3px 0 oklch(0.21 0.04 265 / 0.06), 0 8px 24px -8px oklch(0.21 0.04 265 / 0.1);
-  --shadow-lift: 0 12px 32px -8px oklch(0.21 0.04 265 / 0.18);
-  --shadow-primary: 0 8px 24px -6px oklch(0.55 0.2 262 / 0.4);
+  --shadow-soft:
+    0 1px 2px 0 oklch(0.2 0.03 265 / 0.04), 0 10px 26px -18px oklch(0.2 0.04 265 / 0.22);
+  --shadow-card:
+    0 1px 2px 0 oklch(0.2 0.03 265 / 0.05), 0 18px 44px -26px oklch(0.2 0.04 265 / 0.28);
+  --shadow-lift: 0 18px 42px -24px oklch(0.2 0.04 265 / 0.34);
+  --shadow-primary: 0 14px 30px -18px oklch(0.53 0.19 258 / 0.65);
 }
 
 :root {
-  --radius: 0.9rem;
+  --radius: 0.95rem;
 
-  --background: oklch(0.985 0.004 247);
-  --foreground: oklch(0.23 0.04 264);
+  --background: oklch(0.982 0.01 245);
+  --foreground: oklch(0.2 0.035 260);
 
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.23 0.04 264);
+  --card-foreground: oklch(0.2 0.035 260);
 
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.23 0.04 264);
+  --popover-foreground: oklch(0.2 0.035 260);
 
-  --primary: oklch(0.55 0.2 262);
+  --primary: oklch(0.52 0.19 258);
   --primary-foreground: oklch(0.99 0.01 250);
-  --primary-soft: oklch(0.95 0.03 255);
+  --primary-soft: oklch(0.94 0.035 252);
 
-  --secondary: oklch(0.96 0.008 247);
+  --secondary: oklch(0.96 0.011 247);
   --secondary-foreground: oklch(0.3 0.04 264);
 
-  --muted: oklch(0.965 0.006 247);
-  --muted-foreground: oklch(0.55 0.03 257);
+  --muted: oklch(0.955 0.011 247);
+  --muted-foreground: oklch(0.5 0.03 257);
 
-  --accent: oklch(0.95 0.03 255);
-  --accent-foreground: oklch(0.4 0.13 262);
+  --accent: oklch(0.94 0.035 252);
+  --accent-foreground: oklch(0.39 0.13 260);
 
-  --success: oklch(0.7 0.15 162);
+  --success: oklch(0.66 0.14 158);
   --success-foreground: oklch(0.99 0.01 160);
-  --success-soft: oklch(0.95 0.05 162);
+  --success-soft: oklch(0.94 0.055 158);
 
   --warning: oklch(0.75 0.15 70);
   --warning-foreground: oklch(0.28 0.06 70);
@@ -109,31 +111,31 @@
   --destructive-foreground: oklch(0.99 0.01 20);
   --destructive-soft: oklch(0.95 0.04 25);
 
-  --border: oklch(0.92 0.008 255);
-  --input: oklch(0.92 0.008 255);
-  --ring: oklch(0.55 0.2 262);
+  --border: oklch(0.91 0.011 255);
+  --input: oklch(0.91 0.011 255);
+  --ring: oklch(0.52 0.19 258);
 
-  --chart-1: oklch(0.55 0.2 262);
-  --chart-2: oklch(0.7 0.15 162);
+  --chart-1: oklch(0.52 0.19 258);
+  --chart-2: oklch(0.66 0.14 158);
   --chart-3: oklch(0.75 0.15 70);
-  --chart-4: oklch(0.6 0.2 300);
-  --chart-5: oklch(0.65 0.2 20);
+  --chart-4: oklch(0.6 0.18 300);
+  --chart-5: oklch(0.65 0.18 20);
 
-  /* Navy sidebar */
-  --sidebar: oklch(0.22 0.04 264);
+  --sidebar: oklch(0.2 0.045 265);
   --sidebar-foreground: oklch(0.96 0.01 250);
-  --sidebar-muted: oklch(0.68 0.03 258);
-  --sidebar-primary: oklch(0.62 0.19 262);
+  --sidebar-muted: oklch(0.72 0.035 255);
+  --sidebar-primary: oklch(0.6 0.18 258);
   --sidebar-primary-foreground: oklch(0.99 0.01 250);
-  --sidebar-accent: oklch(0.28 0.05 264);
+  --sidebar-accent: oklch(0.28 0.052 264);
   --sidebar-accent-foreground: oklch(0.98 0.01 250);
-  --sidebar-border: oklch(0.32 0.04 264);
+  --sidebar-border: oklch(0.33 0.045 264);
   --sidebar-ring: oklch(0.62 0.19 262);
 
-  --gradient-primary: linear-gradient(135deg, oklch(0.58 0.2 262), oklch(0.5 0.2 270));
-  --gradient-hero: linear-gradient(135deg, oklch(0.55 0.2 262) 0%, oklch(0.46 0.18 272) 100%);
-  --gradient-navy: linear-gradient(160deg, oklch(0.26 0.05 264) 0%, oklch(0.19 0.04 264) 100%);
-  --gradient-success: linear-gradient(135deg, oklch(0.72 0.15 162), oklch(0.66 0.15 175));
+  --gradient-primary: linear-gradient(135deg, oklch(0.6 0.18 252), oklch(0.5 0.18 268));
+  --gradient-hero: linear-gradient(135deg, oklch(0.52 0.19 258) 0%, oklch(0.43 0.16 270) 100%);
+  --gradient-navy: linear-gradient(165deg, oklch(0.25 0.052 264) 0%, oklch(0.17 0.04 268) 100%);
+  --gradient-success: linear-gradient(135deg, oklch(0.68 0.14 158), oklch(0.58 0.13 178));
+  --gradient-canvas: linear-gradient(180deg, oklch(0.99 0.008 245) 0%, oklch(0.965 0.018 247) 100%);
 }
 
 .dark {
@@ -172,17 +174,35 @@
   }
 
   body {
-    background-color: var(--color-background);
+    background: var(--gradient-canvas);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
 }
 
+@utility app-canvas {
+  background:
+    linear-gradient(135deg, oklch(1 0 0 / 0.78), oklch(0.965 0.016 246 / 0.88)),
+    linear-gradient(180deg, oklch(0.96 0.03 252 / 0.7) 0%, transparent 24rem);
+}
+
 @utility card-lift {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease;
   &:hover {
-    transform: translateY(-3px);
+    transform: translateY(-2px);
     box-shadow: var(--shadow-lift);
+  }
+}
+
+@utility focus-ring {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  &:focus-visible {
+    box-shadow:
+      0 0 0 3px var(--color-ring-offset-background),
+      0 0 0 5px var(--color-ring);
   }
 }

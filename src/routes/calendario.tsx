@@ -9,7 +9,10 @@ export const Route = createFileRoute("/calendario")({
   head: () => ({
     meta: [
       { title: "Calendario · Academia" },
-      { name: "description", content: "Visualiza tus exámenes, clases y sesiones de estudio en el calendario." },
+      {
+        name: "description",
+        content: "Visualiza tus exámenes, clases y sesiones de estudio en el calendario.",
+      },
     ],
   }),
   component: Calendario,
@@ -41,7 +44,10 @@ function Calendario() {
 
   return (
     <AppLayout>
-      <PageHeader title="Calendario" subtitle="Octubre 2025 · exámenes, clases y sesiones de estudio." />
+      <PageHeader
+        title="Calendario"
+        subtitle="Octubre 2025 · exámenes, clases y sesiones de estudio."
+      />
 
       <div className="grid grid-cols-12 gap-5">
         <section className="col-span-12 lg:col-span-8">
@@ -60,7 +66,10 @@ function Calendario() {
 
             <div className="grid grid-cols-7 gap-1.5">
               {["L", "M", "X", "J", "V", "S", "D"].map((d) => (
-                <div key={d} className="pb-2 text-center text-[11px] font-semibold uppercase text-muted-foreground">
+                <div
+                  key={d}
+                  className="pb-2 text-center text-[11px] font-semibold uppercase text-muted-foreground"
+                >
                   {d}
                 </div>
               ))}
@@ -73,7 +82,9 @@ function Calendario() {
                     key={i}
                     className={cn(
                       "flex min-h-[68px] flex-col gap-1 rounded-xl border p-1.5 transition-colors sm:min-h-[84px]",
-                      isToday ? "border-primary bg-primary-soft" : "border-border hover:bg-muted/50",
+                      isToday
+                        ? "border-primary bg-primary-soft"
+                        : "border-border hover:bg-muted/50",
                     )}
                   >
                     <span
@@ -104,7 +115,10 @@ function Calendario() {
 
             <div className="mt-5 flex flex-wrap items-center gap-4">
               {(Object.keys(eventLabels) as (keyof typeof eventLabels)[]).map((k) => (
-                <span key={k} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span
+                  key={k}
+                  className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                >
                   <span className={cn("size-2.5 rounded-full", eventStyles[k])} /> {eventLabels[k]}
                 </span>
               ))}
@@ -123,7 +137,9 @@ function Calendario() {
                   <div
                     className={cn(
                       "grid size-12 shrink-0 place-items-center rounded-xl text-center leading-none",
-                      exam.urgent ? "bg-destructive-soft text-destructive" : "bg-secondary text-secondary-foreground",
+                      exam.urgent
+                        ? "bg-destructive-soft text-destructive"
+                        : "bg-secondary text-secondary-foreground",
                     )}
                   >
                     <span className="text-base font-bold">{exam.day}</span>

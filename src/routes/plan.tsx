@@ -10,7 +10,10 @@ export const Route = createFileRoute("/plan")({
   head: () => ({
     meta: [
       { title: "Plan de estudio · Academia" },
-      { name: "description", content: "Tu plan de estudio semanal con tareas por asignatura y progreso." },
+      {
+        name: "description",
+        content: "Tu plan de estudio semanal con tareas por asignatura y progreso.",
+      },
     ],
   }),
   component: Plan,
@@ -43,7 +46,10 @@ function Plan() {
           const completed = week.tasks.filter((t) => done[t.id]).length;
           const pct = Math.round((completed / total) * 100);
           return (
-            <div key={week.week} className="overflow-hidden rounded-3xl bg-card shadow-card ring-1 ring-border">
+            <div
+              key={week.week}
+              className="overflow-hidden rounded-3xl bg-card shadow-card ring-1 ring-border"
+            >
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border p-6">
                 <div>
                   <h3 className="text-lg font-bold tracking-tight text-foreground">{week.week}</h3>
@@ -51,7 +57,10 @@ function Plan() {
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="h-2 w-32 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-success transition-[width] duration-500" style={{ width: `${pct}%` }} />
+                    <div
+                      className="h-full rounded-full bg-success transition-[width] duration-500"
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
                   <span className="text-sm font-semibold text-foreground">
                     {completed}/{total}
@@ -71,7 +80,9 @@ function Plan() {
                       <span
                         className={cn(
                           "grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors",
-                          checked ? "border-success bg-success text-success-foreground" : "border-border bg-card",
+                          checked
+                            ? "border-success bg-success text-success-foreground"
+                            : "border-border bg-card",
                         )}
                       >
                         {checked ? <Check className="size-4" strokeWidth={3} /> : null}

@@ -16,6 +16,27 @@ dist-ssr
 .nitro
 *.local
 
+# Local credentials and environment copies (including .env.local.txt)
+.env
+.env.*
+*.env
+*.env.*
+.dev.vars.*
+.pgpass
+pgpass.conf
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+*service-account*.json
+*.secret
+*.secrets
+
+# Supabase CLI links/cache are machine-specific
+supabase/.temp/
+supabase/.branches/
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars

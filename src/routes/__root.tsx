@@ -9,6 +9,8 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { AuthProvider } from "@/features/auth/AuthProvider";
+
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -78,10 +80,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Academia · Plan de estudio universitario" },
-      { name: "description", content: "App de planificación de estudio para universitarios: dashboard, asignaturas, documentos, calendario y plan de estudio." },
+      {
+        name: "description",
+        content:
+          "App de planificación de estudio para universitarios: dashboard, asignaturas, documentos, calendario y plan de estudio.",
+      },
       { name: "author", content: "Academia" },
       { property: "og:title", content: "Academia · Plan de estudio universitario" },
-      { property: "og:description", content: "Planifica tu estudio: qué estudiar hoy, progreso semanal, exámenes y documentos." },
+      {
+        property: "og:description",
+        content: "Planifica tu estudio: qué estudiar hoy, progreso semanal, exámenes y documentos.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -123,8 +132,10 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <AuthProvider>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
