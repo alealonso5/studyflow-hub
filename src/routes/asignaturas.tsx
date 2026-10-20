@@ -1,18 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  BookOpen,
-  CalendarClock,
-  Clock3,
-  Edit3,
-  FileText,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { AlertTriangle, BookOpen, Loader2, Plus, RefreshCw } from "lucide-react";
+import { type FormEvent, useMemo, useState } from "react";
 
 import { AppLayout, PageHeader } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -28,7 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
+import { SubjectCard } from "@/features/subjects/components/SubjectCard";
+import { SubjectPlannerDialog } from "@/features/subjects/components/SubjectPlannerDialog";
+import { getNextExamDate } from "@/features/exams/presentation";
+import { examsQueryOptions } from "@/features/planning/query-options";
+import { useLocalToday } from "@/features/planning/use-local-today";
 import {
   createSubject,
   deleteSubject,
@@ -74,11 +67,11 @@ const emptyForm: SubjectFormValues = {
   estimated_hours: "",
 };
 
-const difficultyLabels = ["Muy baja", "Baja", "Media", "Alta", "Muy alta"];
-
 function Asignaturas() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [planningSubjectId, setPlanningSubjectId] = useState<string | null>(null);
+  const today = useLocalToday();
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
   const [formValues, setFormValues] = useState<SubjectFormValues>(emptyForm);
   const [formErrors, setFormErrors] = useState<SubjectFormErrors>({});
@@ -87,6 +80,11 @@ function Asignaturas() {
   const subjectsQuery = useQuery({
     queryKey: ["subjects", user?.id],
     queryFn: () => getSubjects(user!.id),
+    enabled: Boolean(isSupabaseConfigured && user?.id),
+  });
+
+  const examsQuery = useQuery({
+    ...examsQueryOptions(user?.id),
     enabled: Boolean(isSupabaseConfigured && user?.id),
   });
 
@@ -119,6 +117,9 @@ function Asignaturas() {
   });
 
   const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
+  const planningSubject = subjects.find(
+    (subject) => subject.id === planningSubjectId && subject.user_id === user?.id,
+  );
   const isInitialLoading = authLoading || subjectsQuery.isLoading;
   const pageError = authError ?? subjectsQuery.error?.message;
 
@@ -230,6 +231,26 @@ function Asignaturas() {
             />
           </section>
 
+          {examsQuery.isError ? (
+            <Alert variant="destructive">
+              <AlertTitle>No se pudieron cargar los exámenes</AlertTitle>
+              <AlertDescription>
+                <p>{examsQuery.error.message}</p>
+                <p>Las tarjetas no usan la fecha antigua como sustituto.</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    void examsQuery.refetch();
+                  }}
+                >
+                  Reintentar exámenes
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
           {subjectsQuery.isError ? (
             <ErrorState
               message={pageError ?? "No se pudieron cargar las asignaturas."}
@@ -248,6 +269,10 @@ function Asignaturas() {
                   isDeleting={deleteMutation.isPending && deleteMutation.variables === subject.id}
                   onDelete={handleDelete}
                   onEdit={openEditDialog}
+                  onManage={(item) => setPlanningSubjectId(item.id)}
+                  nextExamDate={getNextExamDate(examsQuery.data ?? [], subject.id, today)}
+                  examsLoading={examsQuery.isPending}
+                  examsError={examsQuery.isError}
                 />
               ))}
             </div>
@@ -263,6 +288,15 @@ function Asignaturas() {
         </div>
       )}
 
+      {user && !authLoading && !subjectsQuery.isError && planningSubject ? (
+        <SubjectPlannerDialog
+          key={`${user.id}:${planningSubject.id}`}
+          userId={user.id}
+          subject={planningSubject}
+          onClose={() => setPlanningSubjectId(null)}
+        />
+      ) : null}
+
       <SubjectDialog
         errors={formErrors}
         isEditing={Boolean(editingSubject)}
@@ -274,106 +308,6 @@ function Asignaturas() {
         values={formValues}
       />
     </AppLayout>
-  );
-}
-
-function SubjectCard({
-  subject,
-  isDeleting,
-  onDelete,
-  onEdit,
-}: {
-  subject: Subject;
-  isDeleting: boolean;
-  onDelete: (subject: Subject) => void;
-  onEdit: (subject: Subject) => void;
-}) {
-  return (
-    <Card className="card-lift overflow-hidden rounded-3xl border-border shadow-card">
-      <CardContent className="flex h-full flex-col p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div
-              className="grid size-12 shrink-0 place-items-center rounded-2xl text-sm font-bold text-white shadow-soft"
-              style={{ backgroundColor: subject.color }}
-            >
-              {getSubjectCode(subject.name)}
-            </div>
-            <div className="min-w-0">
-              <h3 className="truncate text-lg font-bold tracking-tight text-foreground">
-                {subject.name}
-              </h3>
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <BookOpen className="size-3.5" />
-                Dificultad {subject.difficulty}/5 - {difficultyLabels[subject.difficulty - 1]}
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 gap-1">
-            <Button
-              aria-label={`Editar ${subject.name}`}
-              onClick={() => onEdit(subject)}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <Edit3 className="size-4" />
-            </Button>
-            <Button
-              aria-label={`Eliminar ${subject.name}`}
-              disabled={isDeleting}
-              onClick={() => onDelete(subject)}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              {isDeleting ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Trash2 className="size-4" />
-              )}
-            </Button>
-          </div>
-        </div>
-
-        <div className="mt-5">
-          <div className="mb-1.5 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Progreso</span>
-            <span className="font-semibold text-foreground">{subject.progress}%</span>
-          </div>
-          <Progress value={subject.progress} className="h-2" />
-        </div>
-
-        <div className="mt-5 grid gap-2 text-sm text-muted-foreground">
-          <InfoRow
-            icon={<CalendarClock className="size-4" />}
-            label={
-              subject.next_exam_date
-                ? `Proximo examen: ${formatDate(subject.next_exam_date)}`
-                : "Sin proximo examen"
-            }
-          />
-          <InfoRow
-            icon={<Clock3 className="size-4" />}
-            label={
-              subject.estimated_hours === null
-                ? "Horas estimadas sin definir"
-                : `${subject.estimated_hours} h estimadas`
-            }
-          />
-          <InfoRow
-            icon={<FileText className="size-4" />}
-            label="Documentos conectaran en la siguiente fase"
-          />
-        </div>
-
-        <Button asChild className="mt-5 rounded-xl" variant="secondary">
-          <Link to="/documentos" search={{ subjectId: subject.id }}>
-            Ver documentos
-          </Link>
-        </Button>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -439,16 +373,10 @@ function SubjectDialog({
               <FieldError message={errors.color} />
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="subject-exam">Proximo examen</Label>
-              <Input
-                id="subject-exam"
-                onChange={(event) => onFieldChange("next_exam_date", event.target.value)}
-                type="date"
-                value={values.next_exam_date}
-              />
-              <FieldError message={errors.next_exam_date} />
-            </div>
+            <p className="self-center text-xs text-muted-foreground">
+              Los exámenes se gestionan en «Exámenes y temario». La fecha anterior, si existe, se
+              conserva por compatibilidad y no se utiliza para calcular el próximo examen.
+            </p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
@@ -621,15 +549,6 @@ function StatCard({ label, muted, value }: { label: string; muted?: boolean; val
   );
 }
 
-function InfoRow({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-muted-foreground">{icon}</span>
-      <span>{label}</span>
-    </div>
-  );
-}
-
 function FieldError({ message }: { message?: string }) {
   if (!message) {
     return null;
@@ -682,23 +601,6 @@ function parseSubjectForm(
       estimated_hours: estimatedHours,
     },
   };
-}
-
-function getSubjectCode(name: string) {
-  const words = name
-    .split(/\s+/)
-    .map((word) => word[0])
-    .filter(Boolean);
-
-  return words.slice(0, 2).join("").toUpperCase() || "AS";
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("es", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${value}T00:00:00`));
 }
 
 function formatTotalHours(subjects: Subject[]) {
