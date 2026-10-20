@@ -17,10 +17,26 @@ responsable del proyecto al cerrar la fase:
 Los resultados remotos fueron comunicados por el responsable; no se han repetido
 durante la preparación de Git. Los registros `VALIDACION` se conservan en TEST.
 
-La fase añade datos y APIs de exámenes, temas, tareas y disponibilidad. Todavía no
-implementa el motor de planificación ni las pantallas de esas nuevas entradas.
+La Fase 1 añade datos y APIs de exámenes, temas, tareas y disponibilidad. No incluye
+el motor de planificación. La Fase 2A incorpora ahora la interfaz de exámenes y
+temario descrita a continuación; tareas y disponibilidad siguen sin pantallas.
 Dashboard, calendario y plan mantienen datos de demostración. El perfil fijo de
 esas pantallas es ficticio y no representa al usuario autenticado.
+
+## Fase 2A: exámenes y temario
+
+En Asignaturas, cada tarjeta ofrece **Exámenes y temario**: un panel con dos pestañas
+para crear, editar y eliminar exámenes y temas, con confirmaciones y validación.
+Los temas se ordenan con flechas y permiten valorar dificultad, importancia y dominio
+opcional. El progreso de la asignatura continúa siendo manual.
+
+El próximo examen de la tarjeta procede de `exams`. La fecha histórica
+`subjects.next_exam_date` se conserva sin sincronización ni importación automática,
+pero ya no se muestra como próximo examen ni se edita desde el formulario general.
+No se han modificado migraciones ni Supabase remoto para implementar estas pantallas.
+
+La nueva interfaz está comprobada localmente; su regresión con usuarios reales de
+TEST queda pendiente. Consulta [decisiones, archivos y pasos de prueba de Fase 2A](docs/planner-ui-phase-2a.md).
 
 ## Requisitos y gestor de paquetes
 
@@ -42,7 +58,7 @@ preview y build, sin publicar ni modificar el backend original.
 En una carpeta nueva, desde PowerShell:
 
 ```powershell
-git clone --branch codex/planner-data-foundations https://github.com/alealonso5/studyflow-hub.git
+git clone --branch codex/planner-ui https://github.com/alealonso5/studyflow-hub.git
 Set-Location .\studyflow-hub
 node --version
 npm --version
@@ -111,16 +127,16 @@ asignaturas vacías para probar ese borrado y conserva los registros `VALIDACION
 ## Comprobaciones locales
 
 ```powershell
-node --test tests/planner-inputs.test.mjs tests/planner-api.test.mjs tests/planner-verification-guard.test.mjs
+node --test tests/planner-inputs.test.mjs tests/planner-api.test.mjs tests/planner-verification-guard.test.mjs tests/planner-ui.test.mjs tests/planner-ui-render.test.mjs
 node node_modules/typescript/bin/tsc --noEmit --incremental false
 npm run lint
 node --check scripts/verify-planner-supabase.mjs
 npm run build
 ```
 
-Comprueba el código de salida de cada comando antes de continuar. Las **26 pruebas
-Node** cubren validación, helpers, APIs con cliente simulado y guardas del script
-remoto: no ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
+Comprueba el código de salida de cada comando antes de continuar. Las **47 pruebas
+locales** incluyen las 26 de Fase 1, 16 de lógica de interfaz y 5 de renderizado de
+componentes reales mediante Vite. No ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
 separada y explícita; conserva sus fixtures y exige cuentas nuevas/vacías para repetirla.
 
 El build local usa la configuración existente `@lovable.dev/vite-tanstack-config`.
@@ -142,6 +158,7 @@ y recompila si corresponde. No uses un build antiguo para validar otro destino.
 - [Resultados finales e incidencias resueltas](docs/supabase-test-results.md).
 - [Regresión funcional segura desde VS Code](docs/fase-1-validacion-funcional-vscode.md).
 - [Preparación de los dos commits](docs/git-commit-plan.md).
+- [Interfaz de exámenes y temario: Fase 2A](docs/planner-ui-phase-2a.md).
 
 El repositorio reproduce código y esquema; no contiene usuarios, sesiones, documentos
 subidos ni copias de los datos remotos. Las instrucciones CLI mantienen el historial
