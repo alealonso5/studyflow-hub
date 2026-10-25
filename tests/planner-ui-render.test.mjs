@@ -15,7 +15,10 @@ before(async () => {
   process.env.VITE_SUPABASE_URL = "";
   process.env.VITE_SUPABASE_ANON_KEY = "";
   const { createServer } = await import("vite");
-  server = await createServer({ server: { middlewareMode: true }, logLevel: "error" });
+  server = await createServer({
+    server: { middlewareMode: true, hmr: false, ws: false },
+    logLevel: "error",
+  });
   ({ ExamsManager } = await server.ssrLoadModule("/src/features/exams/ExamsManager.tsx"));
   ({ TopicsManager } = await server.ssrLoadModule(
     "/src/features/subject-topics/TopicsManager.tsx",
