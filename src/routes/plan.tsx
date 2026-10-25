@@ -5,6 +5,7 @@ import { Check, Plus } from "lucide-react";
 import { AppLayout, PageHeader } from "@/components/layout/AppLayout";
 import { cn } from "@/lib/utils";
 import { studyPlanWeeks } from "@/lib/mock-data";
+import { AvailabilitySettings } from "@/features/availability/AvailabilitySettings";
 
 export const Route = createFileRoute("/plan")({
   head: () => ({
@@ -41,6 +42,11 @@ function Plan() {
       />
 
       <div className="space-y-6">
+        <AvailabilitySettings />
+        <p className="text-sm text-muted-foreground">
+          Las semanas siguientes son una demostración del plan; todavía no se generan a partir de tu
+          disponibilidad.
+        </p>
         {studyPlanWeeks.map((week) => {
           const total = week.tasks.length;
           const completed = week.tasks.filter((t) => done[t.id]).length;

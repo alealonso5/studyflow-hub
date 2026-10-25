@@ -19,7 +19,8 @@ durante la preparación de Git. Los registros `VALIDACION` se conservan en TEST.
 
 La Fase 1 añade datos y APIs de exámenes, temas, tareas y disponibilidad. No incluye
 el motor de planificación. La Fase 2A incorpora la interfaz de exámenes y
-temario; la Fase 2B añade ahora la gestión de tareas. Disponibilidad sigue sin pantalla.
+temario; la Fase 2B añade la gestión de tareas y la Fase 2C incorpora disponibilidad
+semanal y excepciones en Plan de estudio.
 Dashboard, calendario y plan mantienen datos de demostración. El perfil fijo de
 esas pantallas es ficticio y no representa al usuario autenticado.
 
@@ -48,9 +49,21 @@ pendientes sin cambiar los minutos registrados; se permite superar la estimació
 El porcentaje compara tiempo registrado con estimado, independientemente del estado.
 
 Se reutilizan las APIs y siete migraciones existentes; no se implementa el algoritmo,
-sesiones ni temporizadores. La interfaz está comprobada localmente con cliente simulado;
-**la validación de Fase 2B con Supabase TEST sigue pendiente**. Sigue la
+sesiones ni temporizadores. El responsable confirma que Fase 2B ya está integrada en
+`main`; las comprobaciones remotas no se han repetido en esta entrega. Consulta la
 [guía de validación y archivos de Fase 2B](docs/planner-tasks-ui-phase-2b.md).
+
+## Fase 2C: disponibilidad
+
+En **Plan de estudio → Tu disponibilidad** puedes guardar minutos por día ISO,
+incluido cero, y crear, editar o eliminar excepciones por fecha. El total semanal
+suma solo días configurados; una fecha sin configuración se muestra **Sin definir**,
+diferente de un día con 0 minutos. La vista de siete días da prioridad a las excepciones.
+
+Se reutilizan tablas y APIs, sin nuevas migraciones ni algoritmo de distribución.
+La implementación y las 28 pruebas nuevas están en `codex/planner-availability-ui`;
+**la validación funcional de esta fase en Supabase TEST y la revisión visual quedan
+pendientes**. Sigue la [guía de Fase 2C](docs/planner-availability-ui-phase-2c.md).
 
 ## Requisitos y gestor de paquetes
 
@@ -80,8 +93,8 @@ npm ci
 if ($LASTEXITCODE -ne 0) { throw 'La instalacion no ha terminado correctamente.' }
 ```
 
-El clon usa `main`, que contiene hasta Fase 2A. La Fase 2B está en la copia local de
-`codex/planner-tasks-ui` y aún no se ha publicado. Si ya tienes
+El clon usa `main`, que contiene hasta Fase 2B según el responsable. La Fase 2C
+está en la copia local de `codex/planner-availability-ui` y aún no se ha publicado. Si ya tienes
 la copia de trabajo con cambios locales, ábrela en VS Code y consérvala; no clones
 encima ni sustituyas sus archivos. `npm ci` regenera `node_modules` a partir del
 lockfile, por lo que conviene detener antes el servidor local de ese proyecto.
@@ -149,9 +162,10 @@ node --check scripts/verify-planner-supabase.mjs
 npm run build
 ```
 
-Comprueba el código de salida de cada comando antes de continuar. Las **66 pruebas
+Comprueba el código de salida de cada comando antes de continuar. Las **94 pruebas
 locales** incluyen las 26 de Fase 1, 16 de lógica de Fase 2A, 14 de tareas y 10 de
-renderizado de componentes reales mediante Vite. No ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
+renderizado de fases 2A/2B; se añaden 18 de disponibilidad y 10 de su renderizado
+real mediante Vite. No ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
 separada y explícita; conserva sus fixtures y exige cuentas nuevas/vacías para repetirla.
 
 El build local usa la configuración existente `@lovable.dev/vite-tanstack-config`.
@@ -175,6 +189,7 @@ y recompila si corresponde. No uses un build antiguo para validar otro destino.
 - [Preparación de los dos commits](docs/git-commit-plan.md).
 - [Interfaz de exámenes y temario: Fase 2A](docs/planner-ui-phase-2a.md).
 - [Gestión de tareas y validación: Fase 2B](docs/planner-tasks-ui-phase-2b.md).
+- [Disponibilidad semanal, excepciones y validación: Fase 2C](docs/planner-availability-ui-phase-2c.md).
 
 El repositorio reproduce código y esquema; no contiene usuarios, sesiones, documentos
 subidos ni copias de los datos remotos. Las instrucciones CLI mantienen el historial

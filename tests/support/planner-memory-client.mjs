@@ -1,12 +1,22 @@
 // Only a test double. This does not execute SQL, Auth or PostgreSQL RLS.
-export function createPlannerMemoryClient({ read, write, delay = 0 }) {
+export function createPlannerMemoryClient({ read, write, delay = 0, fail }) {
   return {
     from(table) {
-      if (!["study_tasks", "exams", "subject_topics"].includes(table))
+      if (
+        ![
+          "study_tasks",
+          "exams",
+          "subject_topics",
+          "study_availability",
+          "availability_overrides",
+        ].includes(table)
+      )
         throw new Error("Unsupported test table");
       let operation = "select",
         payload,
+        conflict,
         single = false;
+      const ranges = [];
       const filters = [],
         orders = [];
       const builder = {
@@ -15,6 +25,20 @@ export function createPlannerMemoryClient({ read, write, delay = 0 }) {
         },
         eq(field, value) {
           filters.push([field, value]);
+          return builder;
+        },
+        gte(field, value) {
+          ranges.push([field, value, "gte"]);
+          return builder;
+        },
+        lte(field, value) {
+          ranges.push([field, value, "lte"]);
+          return builder;
+        },
+        upsert(value, options) {
+          operation = "upsert";
+          payload = value;
+          conflict = options.onConflict.split(",");
           return builder;
         },
         order(field, options = {}) {
@@ -45,9 +69,15 @@ export function createPlannerMemoryClient({ read, write, delay = 0 }) {
       };
       async function execute() {
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        const failure = fail?.({ table, operation, payload });
+        if (failure) return { data: null, error: { message: failure } };
         const db = read();
-        let data = db[table].filter((row) =>
-          filters.every(([field, value]) => row[field] === value),
+        let data = db[table].filter(
+          (row) =>
+            filters.every(([field, value]) => row[field] === value) &&
+            ranges.every(([field, value, kind]) =>
+              kind === "gte" ? row[field] >= value : row[field] <= value,
+            ),
         );
         const error = (message) => ({ data: null, error: { message } });
         if (operation !== "select" && payload?.title === "ERROR DE PRUEBA")
@@ -71,6 +101,24 @@ export function createPlannerMemoryClient({ read, write, delay = 0 }) {
               )
                 return error("violates foreign key constraint");
             }
+          }
+        }
+        if (operation === "upsert") {
+          const existing = db[table].find((row) =>
+            conflict.every((field) => row[field] === payload[field]),
+          );
+          if (existing) {
+            Object.assign(existing, payload, { updated_at: new Date().toISOString() });
+            data = [existing];
+          } else {
+            const row = {
+              id: crypto.randomUUID(),
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              ...payload,
+            };
+            db[table].push(row);
+            data = [row];
           }
         }
         if (operation === "insert") {
@@ -101,7 +149,7 @@ export function createPlannerMemoryClient({ read, write, delay = 0 }) {
         if (operation === "delete") {
           const field = table === "exams" ? "exam_id" : "topic_id";
           if (
-            table !== "study_tasks" &&
+            ["exams", "subject_topics"].includes(table) &&
             data.some((row) => db.study_tasks.some((task) => task[field] === row.id))
           )
             return error("violates foreign key constraint");
