@@ -14,7 +14,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
-export function PlanningError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function PlanningError({
+  message,
+  onRetry,
+  retryLabel = "Reintentar",
+}: {
+  message: string;
+  onRetry?: () => void;
+  retryLabel?: string;
+}) {
   return (
     <Alert variant="destructive" role="alert" className="rounded-2xl">
       <AlertTitle>No se pudo completar la operación</AlertTitle>
@@ -23,7 +31,7 @@ export function PlanningError({ message, onRetry }: { message: string; onRetry?:
         {onRetry ? (
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             <RefreshCw />
-            Reintentar
+            {retryLabel}
           </Button>
         ) : null}
       </AlertDescription>
@@ -93,12 +101,14 @@ export function ConfirmPlanningDelete({
   error,
   onCancel,
   onConfirm,
+  description,
 }: {
   name: string | null;
   busy: boolean;
   error: string | null;
   onCancel: () => void;
   onConfirm: () => void;
+  description?: string;
 }) {
   return (
     <AlertDialog
@@ -111,8 +121,9 @@ export function ConfirmPlanningDelete({
         <AlertDialogHeader>
           <AlertDialogTitle>¿Eliminar este registro?</AlertDialogTitle>
           <AlertDialogDescription className="break-words">
-            Se eliminará «{name}». Esta acción no se puede deshacer. Si lo utilizan tareas, la base
-            de datos impedirá el borrado; no se eliminarán ni desvincularán tareas automáticamente.
+            Se eliminará «{name}». Esta acción no se puede deshacer.{" "}
+            {description ??
+              "Si lo utilizan tareas, la base de datos impedirá el borrado; no se eliminarán ni desvincularán tareas automáticamente."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? <PlanningError message={error} /> : null}
