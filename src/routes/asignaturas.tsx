@@ -374,8 +374,9 @@ function SubjectDialog({
             </div>
 
             <p className="self-center text-xs text-muted-foreground">
-              Los exámenes se gestionan en «Exámenes y temario». La fecha anterior, si existe, se
-              conserva por compatibilidad y no se utiliza para calcular el próximo examen.
+              Los exámenes se gestionan en «Planificación de la asignatura». La fecha anterior, si
+              existe, se conserva por compatibilidad y no se utiliza para calcular el próximo
+              examen.
             </p>
           </div>
 

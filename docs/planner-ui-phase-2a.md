@@ -9,7 +9,14 @@ SQL, claves privilegiadas ni configuración remota. No se modifica `.env.local`.
 
 La Fase 1 mantiene su validación comunicada: siete migraciones en TEST, 159
 comprobaciones SQL y HTTP A/B superados. Eso no prueba por sí solo esta interfaz
-nueva: su regresión con estudiantes reales de TEST sigue pendiente.
+nueva. Posteriormente, el responsable confirmó que la Fase 2A fue validada con
+Supabase TEST e integrada en `main`; esa validación remota no se repitió durante
+la implementación de Fase 2B.
+
+La Fase 2B amplía el panel a tres pestañas y cambia su acceso a **Planificación de
+la asignatura**. Las referencias a dos pestañas y al botón «Exámenes y temario»
+de esta guía describen la entrega original de Fase 2A. Para el estado actual,
+consulta [la guía de Fase 2B](planner-tasks-ui-phase-2b.md).
 
 ## Interfaz y decisiones
 

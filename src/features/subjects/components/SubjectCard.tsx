@@ -112,13 +112,13 @@ export function SubjectCard({
         </div>
 
         <Button
-          className="mt-5 rounded-xl"
+          className="mt-5 h-auto min-h-9 max-w-full whitespace-normal rounded-xl"
           onClick={() => onManage(subject)}
           disabled={isDeleting}
           type="button"
         >
           <CalendarClock />
-          Exámenes y temario
+          Planificación de la asignatura
         </Button>
         <Button asChild className="mt-2 rounded-xl" variant="secondary">
           <Link to="/documentos" search={{ subjectId: subject.id }}>

@@ -12,6 +12,7 @@ import { ExamsManager } from "@/features/exams/ExamsManager";
 import { plannerMutationKey } from "@/features/planning/query-options";
 import { useLocalToday } from "@/features/planning/use-local-today";
 import { TopicsManager } from "@/features/subject-topics/TopicsManager";
+import { TasksManager } from "@/features/study-tasks/TasksManager";
 import type { Subject } from "../types";
 
 export function SubjectPlannerDialog({
@@ -39,16 +40,20 @@ export function SubjectPlannerDialog({
         <DialogHeader className="pr-6">
           <DialogTitle className="break-words">{subject.name}</DialogTitle>
           <DialogDescription>
-            Exámenes y temario de esta asignatura. El progreso se mantiene manual.
+            Planificación de la asignatura: exámenes, temario y tareas. El progreso se registra
+            manualmente.
           </DialogDescription>
         </DialogHeader>
         <Tabs defaultValue="exams" className="min-w-0 space-y-4">
-          <TabsList className="grid w-full grid-cols-2 rounded-xl">
+          <TabsList className="grid w-full grid-cols-3 rounded-xl">
             <TabsTrigger value="exams" disabled={busy}>
               Exámenes
             </TabsTrigger>
             <TabsTrigger value="topics" disabled={busy}>
               Temario
+            </TabsTrigger>
+            <TabsTrigger value="tasks" disabled={busy}>
+              Tareas
             </TabsTrigger>
           </TabsList>
           <TabsContent value="exams" forceMount className="data-[state=inactive]:hidden">
@@ -56,6 +61,14 @@ export function SubjectPlannerDialog({
           </TabsContent>
           <TabsContent value="topics" forceMount className="data-[state=inactive]:hidden">
             <TopicsManager userId={userId} subjectId={subject.id} busy={busy} />
+          </TabsContent>
+          <TabsContent value="tasks" forceMount className="data-[state=inactive]:hidden">
+            <TasksManager
+              userId={userId}
+              subjectId={subject.id}
+              subjectName={subject.name}
+              busy={busy}
+            />
           </TabsContent>
         </Tabs>
         {busy ? (
