@@ -168,12 +168,12 @@ test("availability reads and deletes scope by user, weekday or date", async () =
 
 test("database errors do not become empty successful lists", async () => {
   for (const read of [
-    exams.getExams,
-    topics.getSubjectTopics,
-    tasks.getStudyTasks,
-    availability.getStudyAvailability,
+    () => exams.getExams(userId, subjectId),
+    () => topics.getSubjectTopics(userId, subjectId),
+    () => tasks.getStudyTasks(userId, subjectId),
+    () => availability.getStudyAvailability(userId),
   ]) {
     fakeClient({ data: null, error: { message: "permission denied" } });
-    await assert.rejects(read(userId, subjectId), /Supabase: permission denied/);
+    await assert.rejects(read(), /Supabase: permission denied/);
   }
 });

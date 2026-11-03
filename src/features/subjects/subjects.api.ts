@@ -1,5 +1,6 @@
 // Importa la función que nos permite conectarnos a Supabase.
 import { getSupabaseClient } from "@/lib/supabase/client";
+import type { ReadPage } from "@/lib/supabase/pagination";
 
 // Importa los tipos de datos de las asignaturas.
 // "import type" solo importa tipos de TypeScript, no código ejecutable.
@@ -17,14 +18,17 @@ function toErrorMessage(message: string) {
 // READ: obtiene todas las asignaturas de un usuario.
 // userId: identificador del usuario.
 // Promise<Subject[]>: devuelve una lista de asignaturas de forma asíncrona.
-export async function getSubjects(userId: string): Promise<Subject[]> {
+export async function getSubjects(userId: string, page?: ReadPage): Promise<Subject[]> {
   const supabase = getSupabaseClient();
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("subjects") // Selecciona la tabla "subjects".
     .select(subjectColumns) // Recupera únicamente las columnas indicadas.
     .eq("user_id", userId) // Filtra las asignaturas por usuario.
     .order("created_at", { ascending: false }); // Más recientes primero.
+
+  if (page) query = query.order("id").range(page.from, page.to);
+  const { data, error } = await query;
 
   // Si Supabase devuelve un error, detenemos la operación.
   if (error) {

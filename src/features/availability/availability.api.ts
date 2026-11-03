@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import type { ReadPage } from "@/lib/supabase/pagination";
 
 import { planningDateSchema } from "../planning/validation";
 import type {
@@ -17,12 +18,17 @@ import {
 const availabilityColumns = "id,user_id,iso_weekday,available_minutes,created_at,updated_at";
 const overrideColumns = "id,user_id,availability_date,available_minutes,created_at,updated_at";
 
-export async function getStudyAvailability(userId: string): Promise<StudyAvailability[]> {
-  const { data, error } = await getSupabaseClient()
+export async function getStudyAvailability(
+  userId: string,
+  page?: ReadPage,
+): Promise<StudyAvailability[]> {
+  let query = getSupabaseClient()
     .from("study_availability")
     .select(availabilityColumns)
     .eq("user_id", userId)
     .order("iso_weekday");
+  if (page) query = query.range(page.from, page.to);
+  const { data, error } = await query;
   if (error) throw new Error(`Supabase: ${error.message}`);
   return (data ?? []) as StudyAvailability[];
 }
@@ -57,17 +63,20 @@ export async function getAvailabilityOverrides(
   userId: string,
   startDate: string,
   endDate: string,
+  page?: ReadPage,
 ): Promise<AvailabilityOverride[]> {
   const start = planningDateSchema.parse(startDate);
   const end = planningDateSchema.parse(endDate);
   if (start > end) throw new Error("La fecha inicial no puede ser posterior a la final.");
-  const { data, error } = await getSupabaseClient()
+  let query = getSupabaseClient()
     .from("availability_overrides")
     .select(overrideColumns)
     .eq("user_id", userId)
     .gte("availability_date", start)
     .lte("availability_date", end)
     .order("availability_date");
+  if (page) query = query.range(page.from, page.to);
+  const { data, error } = await query;
   if (error) throw new Error(`Supabase: ${error.message}`);
   return (data ?? []) as AvailabilityOverride[];
 }
