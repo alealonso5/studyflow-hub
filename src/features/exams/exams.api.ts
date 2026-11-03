@@ -1,14 +1,21 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import type { ReadPage } from "@/lib/supabase/pagination";
 
 import type { CreateExamInput, Exam, UpdateExamInput } from "./types";
 import { createExamSchema, updateExamSchema } from "./validation";
 
 const examColumns = "id,user_id,subject_id,name,exam_date,description,created_at,updated_at";
 
-export async function getExams(userId: string, subjectId?: string): Promise<Exam[]> {
+export async function getExams(
+  userId: string,
+  subjectId?: string,
+  page?: ReadPage,
+): Promise<Exam[]> {
   let query = getSupabaseClient().from("exams").select(examColumns).eq("user_id", userId);
   if (subjectId) query = query.eq("subject_id", subjectId);
-  const { data, error } = await query.order("exam_date").order("id");
+  query = query.order("exam_date").order("id");
+  if (page) query = query.range(page.from, page.to);
+  const { data, error } = await query;
   if (error) throw new Error(`Supabase: ${error.message}`);
   return (data ?? []) as Exam[];
 }

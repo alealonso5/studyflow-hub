@@ -21,8 +21,9 @@ La Fase 1 añade datos y APIs de exámenes, temas, tareas y disponibilidad. No i
 el motor de planificación. La Fase 2A incorpora la interfaz de exámenes y
 temario; la Fase 2B añade la gestión de tareas y la Fase 2C incorpora disponibilidad
 semanal y excepciones en Plan de estudio.
-Dashboard, calendario y plan mantienen datos de demostración. El perfil fijo de
-esas pantallas es ficticio y no representa al usuario autenticado.
+La Fase 3A incorpora el motor semanal y la Fase 3B-1 lo conecta a Plan de estudio
+con datos del usuario autenticado. Dashboard y calendario mantienen demostraciones;
+el perfil fijo del layout es ficticio y no representa al usuario autenticado.
 
 ## Fase 2A: exámenes y temario
 
@@ -61,19 +62,17 @@ suma solo días configurados; una fecha sin configuración se muestra **Sin defi
 diferente de un día con 0 minutos. La vista de siete días da prioridad a las excepciones.
 
 Se reutilizan tablas y APIs, sin nuevas migraciones ni algoritmo de distribución.
-La implementación y las 28 pruebas nuevas están en `codex/planner-availability-ui`;
-**la validación funcional de esta fase en Supabase TEST y la revisión visual quedan
-pendientes**. Sigue la [guía de Fase 2C](docs/planner-availability-ui-phase-2c.md).
+La Fase 2C está integrada en `main`, según la confirmación del responsable.
+Consulta las 28 pruebas añadidas y el procedimiento de regresión en la
+[guía de Fase 2C](docs/planner-availability-ui-phase-2c.md).
 
 ## Fase 3A: motor semanal V1
 
 `generateWeeklyPlan()` genera propuestas puras de siete días: capacidad efectiva,
 bloques por tarea, prioridad explicada, pendientes y avisos. Respeta plazos y el día
 del examen, usa solo minutos pendientes y no inventa disponibilidad ni dominio.
-No guarda planes ni cambia tareas; aún no está conectado a ninguna pantalla.
-
-La Fase 2C está integrada en `main` según el responsable. Esta entrega está en
-`codex/planning-engine-v1`, sin commit ni publicación. Consulta la
+No guarda planes ni cambia tareas. La Fase 3A está integrada en `main`, según el
+responsable; la Fase 3B-1 reutiliza el motor sin modificar su algoritmo. Consulta la
 [documentación técnica y ejemplo real de Fase 3A](docs/planning-engine-v1-phase-3a.md).
 
 Ejemplo completamente local, sin Supabase:
@@ -81,6 +80,21 @@ Ejemplo completamente local, sin Supabase:
 ```powershell
 node scripts/example-weekly-plan.mjs
 ```
+
+## Fase 3B-1: propuesta semanal en la web
+
+En **Plan de estudio**, elige una fecha civil y pulsa **Generar mi plan**. Se leen
+tus asignaturas, exámenes, temas, tareas y disponibilidad con paginación y se
+ejecuta el motor V1. La propuesta temporal muestra siete días, bloques, minutos,
+prioridad, explicaciones, advertencias y trabajo sin planificar. No guarda planes
+ni cambia el progreso; al cambiar datos o fechas avisa para regenerar.
+
+Se conserva **Configurar disponibilidad**. No se genera un plan al entrar ni se
+usan datos de demostración como sustitutos. La revisión local incluye 25 pruebas
+nuevas y navegación con fixtures en escritorio/móvil. **La validación de esta
+pantalla con dos usuarios reales de Supabase TEST queda pendiente**. Sigue la
+[guía técnica y lista de comprobaciones de Fase 3B-1](docs/planning-preview-ui-phase-3b-1.md).
+Esta entrega está en `codex/planning-preview-ui`, sin commit ni publicación.
 
 ## Requisitos y gestor de paquetes
 
@@ -110,8 +124,8 @@ npm ci
 if ($LASTEXITCODE -ne 0) { throw 'La instalacion no ha terminado correctamente.' }
 ```
 
-El clon usa `main`, que contiene hasta Fase 2C según el responsable. La Fase 3A
-está en la copia local de `codex/planning-engine-v1` y aún no se ha publicado. Si ya tienes
+El clon usa `main`, que contiene hasta Fase 3A según el responsable. La Fase 3B-1
+está en la copia local de `codex/planning-preview-ui` y aún no se ha publicado. Si ya tienes
 la copia de trabajo con cambios locales, ábrela en VS Code y consérvala; no clones
 encima ni sustituyas sus archivos. `npm ci` regenera `node_modules` a partir del
 lockfile, por lo que conviene detener antes el servidor local de ese proyecto.
@@ -179,10 +193,11 @@ node --check scripts/verify-planner-supabase.mjs
 npm run build
 ```
 
-Comprueba el código de salida de cada comando antes de continuar. Las **124 pruebas
+Comprueba el código de salida de cada comando antes de continuar. Las **149 pruebas
 locales** incluyen las 26 de Fase 1, 16 de lógica de Fase 2A, 14 de tareas y 10 de
 renderizado de fases 2A/2B; se añaden 18 de disponibilidad y 10 de su renderizado
-real mediante Vite, más 30 del motor semanal (incluidos 260 escenarios reproducibles).
+real mediante Vite, más 30 del motor semanal (incluidos 260 escenarios reproducibles)
+y 25 de la integración de propuesta semanal (16 de adaptador y 9 de renderizado).
 No ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
 separada y explícita; conserva sus fixtures y exige cuentas nuevas/vacías para repetirla.
 
@@ -209,6 +224,7 @@ y recompila si corresponde. No uses un build antiguo para validar otro destino.
 - [Gestión de tareas y validación: Fase 2B](docs/planner-tasks-ui-phase-2b.md).
 - [Disponibilidad semanal, excepciones y validación: Fase 2C](docs/planner-availability-ui-phase-2c.md).
 - [Motor semanal, fórmula y ejemplo real: Fase 3A](docs/planning-engine-v1-phase-3a.md).
+- [Propuesta semanal en la web y validación A/B: Fase 3B-1](docs/planning-preview-ui-phase-3b-1.md).
 
 El repositorio reproduce código y esquema; no contiene usuarios, sesiones, documentos
 subidos ni copias de los datos remotos. Las instrucciones CLI mantienen el historial

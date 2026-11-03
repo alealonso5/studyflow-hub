@@ -1,9 +1,17 @@
 // Only a test double. This does not execute SQL, Auth or PostgreSQL RLS.
-export function createPlannerMemoryClient({ read, write, delay = 0, fail }) {
+export function createPlannerMemoryClient({
+  read,
+  write,
+  delay = 0,
+  fail,
+  pageLimit = Infinity,
+  onCall,
+}) {
   return {
     from(table) {
       if (
         ![
+          "subjects",
           "study_tasks",
           "exams",
           "subject_topics",
@@ -15,6 +23,7 @@ export function createPlannerMemoryClient({ read, write, delay = 0, fail }) {
       let operation = "select",
         payload,
         conflict,
+        page,
         single = false;
       const ranges = [];
       const filters = [],
@@ -25,6 +34,10 @@ export function createPlannerMemoryClient({ read, write, delay = 0, fail }) {
         },
         eq(field, value) {
           filters.push([field, value]);
+          return builder;
+        },
+        range(from, to) {
+          page = { from, to };
           return builder;
         },
         gte(field, value) {
@@ -69,7 +82,8 @@ export function createPlannerMemoryClient({ read, write, delay = 0, fail }) {
       };
       async function execute() {
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-        const failure = fail?.({ table, operation, payload });
+        onCall?.({ table, operation, payload, page, filters });
+        const failure = fail?.({ table, operation, payload, page, filters });
         if (failure) return { data: null, error: { message: failure } };
         const db = read();
         let data = db[table].filter(
@@ -160,10 +174,15 @@ export function createPlannerMemoryClient({ read, write, delay = 0, fail }) {
             if (a[field] === b[field]) continue;
             if (a[field] == null) return options.nullsFirst === false ? 1 : -1;
             if (b[field] == null) return options.nullsFirst === false ? -1 : 1;
-            return a[field] < b[field] ? -1 : 1;
+            return (a[field] < b[field] ? -1 : 1) * (options.ascending === false ? -1 : 1);
           }
           return 0;
         });
+        if (operation === "select") {
+          const start = page?.from ?? 0;
+          const size = Math.min(page ? page.to - page.from + 1 : Infinity, pageLimit);
+          data = data.slice(start, start + size);
+        }
         if (operation !== "select") write(db);
         return single && !data[0]
           ? error("No visible row")
