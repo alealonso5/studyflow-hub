@@ -65,6 +65,23 @@ La implementación y las 28 pruebas nuevas están en `codex/planner-availability
 **la validación funcional de esta fase en Supabase TEST y la revisión visual quedan
 pendientes**. Sigue la [guía de Fase 2C](docs/planner-availability-ui-phase-2c.md).
 
+## Fase 3A: motor semanal V1
+
+`generateWeeklyPlan()` genera propuestas puras de siete días: capacidad efectiva,
+bloques por tarea, prioridad explicada, pendientes y avisos. Respeta plazos y el día
+del examen, usa solo minutos pendientes y no inventa disponibilidad ni dominio.
+No guarda planes ni cambia tareas; aún no está conectado a ninguna pantalla.
+
+La Fase 2C está integrada en `main` según el responsable. Esta entrega está en
+`codex/planning-engine-v1`, sin commit ni publicación. Consulta la
+[documentación técnica y ejemplo real de Fase 3A](docs/planning-engine-v1-phase-3a.md).
+
+Ejemplo completamente local, sin Supabase:
+
+```powershell
+node scripts/example-weekly-plan.mjs
+```
+
 ## Requisitos y gestor de paquetes
 
 - **Node.js 24**; entorno de referencia: Node `24.17.0` y npm `11.13.0`.
@@ -93,8 +110,8 @@ npm ci
 if ($LASTEXITCODE -ne 0) { throw 'La instalacion no ha terminado correctamente.' }
 ```
 
-El clon usa `main`, que contiene hasta Fase 2B según el responsable. La Fase 2C
-está en la copia local de `codex/planner-availability-ui` y aún no se ha publicado. Si ya tienes
+El clon usa `main`, que contiene hasta Fase 2C según el responsable. La Fase 3A
+está en la copia local de `codex/planning-engine-v1` y aún no se ha publicado. Si ya tienes
 la copia de trabajo con cambios locales, ábrela en VS Code y consérvala; no clones
 encima ni sustituyas sus archivos. `npm ci` regenera `node_modules` a partir del
 lockfile, por lo que conviene detener antes el servidor local de ese proyecto.
@@ -162,10 +179,11 @@ node --check scripts/verify-planner-supabase.mjs
 npm run build
 ```
 
-Comprueba el código de salida de cada comando antes de continuar. Las **94 pruebas
+Comprueba el código de salida de cada comando antes de continuar. Las **124 pruebas
 locales** incluyen las 26 de Fase 1, 16 de lógica de Fase 2A, 14 de tareas y 10 de
 renderizado de fases 2A/2B; se añaden 18 de disponibilidad y 10 de su renderizado
-real mediante Vite. No ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
+real mediante Vite, más 30 del motor semanal (incluidos 260 escenarios reproducibles).
+No ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
 separada y explícita; conserva sus fixtures y exige cuentas nuevas/vacías para repetirla.
 
 El build local usa la configuración existente `@lovable.dev/vite-tanstack-config`.
@@ -190,6 +208,7 @@ y recompila si corresponde. No uses un build antiguo para validar otro destino.
 - [Interfaz de exámenes y temario: Fase 2A](docs/planner-ui-phase-2a.md).
 - [Gestión de tareas y validación: Fase 2B](docs/planner-tasks-ui-phase-2b.md).
 - [Disponibilidad semanal, excepciones y validación: Fase 2C](docs/planner-availability-ui-phase-2c.md).
+- [Motor semanal, fórmula y ejemplo real: Fase 3A](docs/planning-engine-v1-phase-3a.md).
 
 El repositorio reproduce código y esquema; no contiene usuarios, sesiones, documentos
 subidos ni copias de los datos remotos. Las instrucciones CLI mantienen el historial

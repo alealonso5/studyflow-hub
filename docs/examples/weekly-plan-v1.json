@@ -1,0 +1,695 @@
+{
+  "input": {
+    "user_id": "10000000-0000-4000-8000-000000000001",
+    "start_date": "2026-11-02",
+    "max_block_minutes": 60,
+    "subjects": [
+      {
+        "id": "20000000-0000-4000-8000-000000000001",
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "name": "Álgebra"
+      },
+      {
+        "id": "20000000-0000-4000-8000-000000000002",
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "name": "Historia"
+      }
+    ],
+    "exams": [
+      {
+        "id": "40000000-0000-4000-8000-000000000001",
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "subject_id": "20000000-0000-4000-8000-000000000001",
+        "name": "Parcial",
+        "exam_date": "2026-11-03"
+      }
+    ],
+    "topics": [
+      {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "subject_id": "20000000-0000-4000-8000-000000000001",
+        "title": "Matrices",
+        "difficulty": 4,
+        "importance": 5,
+        "mastery_level": null
+      }
+    ],
+    "tasks": [
+      {
+        "id": "50000000-0000-4000-8000-000000000001",
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "subject_id": "20000000-0000-4000-8000-000000000001",
+        "topic_id": "30000000-0000-4000-8000-000000000001",
+        "exam_id": "40000000-0000-4000-8000-000000000001",
+        "title": "Repasar matrices",
+        "estimated_minutes": 90,
+        "completed_minutes": 30,
+        "importance": 4,
+        "deadline": null,
+        "status": "pending"
+      },
+      {
+        "id": "50000000-0000-4000-8000-000000000002",
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "subject_id": "20000000-0000-4000-8000-000000000002",
+        "topic_id": null,
+        "exam_id": null,
+        "title": "Preparar ensayo",
+        "estimated_minutes": 150,
+        "completed_minutes": 0,
+        "importance": 3,
+        "deadline": "2026-11-05",
+        "status": "pending"
+      },
+      {
+        "id": "50000000-0000-4000-8000-000000000003",
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "subject_id": "20000000-0000-4000-8000-000000000002",
+        "topic_id": null,
+        "exam_id": null,
+        "title": "Lectura libre",
+        "estimated_minutes": 60,
+        "completed_minutes": 0,
+        "importance": 3,
+        "deadline": null,
+        "status": "pending"
+      }
+    ],
+    "weekly_availability": [
+      {
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "iso_weekday": 1,
+        "available_minutes": 90
+      },
+      {
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "iso_weekday": 2,
+        "available_minutes": 60
+      },
+      {
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "iso_weekday": 3,
+        "available_minutes": 120
+      },
+      {
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "iso_weekday": 5,
+        "available_minutes": 60
+      },
+      {
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "iso_weekday": 6,
+        "available_minutes": 0
+      }
+    ],
+    "availability_overrides": [
+      {
+        "user_id": "10000000-0000-4000-8000-000000000001",
+        "availability_date": "2026-11-04",
+        "available_minutes": 0
+      }
+    ]
+  },
+  "proposal": {
+    "engine_version": "weekly-v1",
+    "user_id": "10000000-0000-4000-8000-000000000001",
+    "start_date": "2026-11-02",
+    "end_date": "2026-11-08",
+    "policy": {
+      "max_block_minutes": 60,
+      "deadline_inclusive": true,
+      "exam_day_excluded": true
+    },
+    "days": [
+      {
+        "date": "2026-11-02",
+        "iso_weekday": 1,
+        "capacity_source": "weekly",
+        "available_minutes": 90,
+        "allocated_minutes": 90,
+        "unallocated_minutes": 0,
+        "blocks": [
+          {
+            "id": "block:2026-11-02:1:50000000-0000-4000-8000-000000000001",
+            "task_id": "50000000-0000-4000-8000-000000000001",
+            "subject_id": "20000000-0000-4000-8000-000000000001",
+            "topic_id": "30000000-0000-4000-8000-000000000001",
+            "exam_id": "40000000-0000-4000-8000-000000000001",
+            "date": "2026-11-02",
+            "order": 1,
+            "minutes": 60,
+            "priority": {
+              "score": 85.833333,
+              "factors": [
+                {
+                  "factor": "urgency",
+                  "weight": 4,
+                  "normalized": 1,
+                  "contribution": 4
+                },
+                {
+                  "factor": "task_importance",
+                  "weight": 2,
+                  "normalized": 0.75,
+                  "contribution": 1.5
+                },
+                {
+                  "factor": "topic_importance",
+                  "weight": 1,
+                  "normalized": 1,
+                  "contribution": 1
+                },
+                {
+                  "factor": "topic_difficulty",
+                  "weight": 1,
+                  "normalized": 0.75,
+                  "contribution": 0.75
+                },
+                {
+                  "factor": "mastery_need",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "workload_pressure",
+                  "weight": 2,
+                  "normalized": 0.6666666666666666,
+                  "contribution": 1.3333333333333333
+                }
+              ],
+              "available_weight": 10,
+              "days_until_last_allowed": 0,
+              "eligible_capacity_minutes": 90,
+              "remaining_minutes": 60
+            },
+            "selection_reason": "deadline_protection",
+            "explanation": [
+              "60 minutos de los 60 pendientes antes de este bloque; no se modifica el progreso guardado.",
+              "Puntuación 85.833333/100, normalizada solo sobre los factores disponibles.",
+              "Debe estudiarse antes del examen del 2026-11-03; ese día queda excluido.",
+              "Factores omitidos por falta de datos: mastery_need.",
+              "La reserva de capacidad protege los plazos más próximos."
+            ]
+          },
+          {
+            "id": "block:2026-11-02:2:50000000-0000-4000-8000-000000000002",
+            "task_id": "50000000-0000-4000-8000-000000000002",
+            "subject_id": "20000000-0000-4000-8000-000000000002",
+            "topic_id": null,
+            "exam_id": null,
+            "date": "2026-11-02",
+            "order": 2,
+            "minutes": 30,
+            "priority": {
+              "score": 50,
+              "factors": [
+                {
+                  "factor": "urgency",
+                  "weight": 4,
+                  "normalized": 0.25,
+                  "contribution": 1
+                },
+                {
+                  "factor": "task_importance",
+                  "weight": 2,
+                  "normalized": 0.5,
+                  "contribution": 1
+                },
+                {
+                  "factor": "topic_importance",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "topic_difficulty",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "mastery_need",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "workload_pressure",
+                  "weight": 2,
+                  "normalized": 1,
+                  "contribution": 2
+                }
+              ],
+              "available_weight": 8,
+              "days_until_last_allowed": 3,
+              "eligible_capacity_minutes": 90,
+              "remaining_minutes": 150
+            },
+            "selection_reason": "deadline_protection",
+            "explanation": [
+              "30 minutos de los 150 pendientes antes de este bloque; no se modifica el progreso guardado.",
+              "Puntuación 50/100, normalizada solo sobre los factores disponibles.",
+              "Fecha límite inclusiva: 2026-11-05.",
+              "Factores omitidos por falta de datos: topic_importance, topic_difficulty, mastery_need.",
+              "La reserva de capacidad protege los plazos más próximos."
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2026-11-03",
+        "iso_weekday": 2,
+        "capacity_source": "weekly",
+        "available_minutes": 60,
+        "allocated_minutes": 60,
+        "unallocated_minutes": 0,
+        "blocks": [
+          {
+            "id": "block:2026-11-03:1:50000000-0000-4000-8000-000000000002",
+            "task_id": "50000000-0000-4000-8000-000000000002",
+            "subject_id": "20000000-0000-4000-8000-000000000002",
+            "topic_id": null,
+            "exam_id": null,
+            "date": "2026-11-03",
+            "order": 1,
+            "minutes": 60,
+            "priority": {
+              "score": 54.166667,
+              "factors": [
+                {
+                  "factor": "urgency",
+                  "weight": 4,
+                  "normalized": 0.3333333333333333,
+                  "contribution": 1.3333333333333333
+                },
+                {
+                  "factor": "task_importance",
+                  "weight": 2,
+                  "normalized": 0.5,
+                  "contribution": 1
+                },
+                {
+                  "factor": "topic_importance",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "topic_difficulty",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "mastery_need",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "workload_pressure",
+                  "weight": 2,
+                  "normalized": 1,
+                  "contribution": 2
+                }
+              ],
+              "available_weight": 8,
+              "days_until_last_allowed": 2,
+              "eligible_capacity_minutes": 60,
+              "remaining_minutes": 120
+            },
+            "selection_reason": "deadline_protection",
+            "explanation": [
+              "60 minutos de los 120 pendientes antes de este bloque; no se modifica el progreso guardado.",
+              "Puntuación 54.166667/100, normalizada solo sobre los factores disponibles.",
+              "Fecha límite inclusiva: 2026-11-05.",
+              "Factores omitidos por falta de datos: topic_importance, topic_difficulty, mastery_need.",
+              "La reserva de capacidad protege los plazos más próximos."
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2026-11-04",
+        "iso_weekday": 3,
+        "capacity_source": "override",
+        "available_minutes": 0,
+        "allocated_minutes": 0,
+        "unallocated_minutes": 0,
+        "blocks": []
+      },
+      {
+        "date": "2026-11-05",
+        "iso_weekday": 4,
+        "capacity_source": "undefined",
+        "available_minutes": null,
+        "allocated_minutes": 0,
+        "unallocated_minutes": null,
+        "blocks": []
+      },
+      {
+        "date": "2026-11-06",
+        "iso_weekday": 5,
+        "capacity_source": "weekly",
+        "available_minutes": 60,
+        "allocated_minutes": 60,
+        "unallocated_minutes": 0,
+        "blocks": [
+          {
+            "id": "block:2026-11-06:1:50000000-0000-4000-8000-000000000003",
+            "task_id": "50000000-0000-4000-8000-000000000003",
+            "subject_id": "20000000-0000-4000-8000-000000000002",
+            "topic_id": null,
+            "exam_id": null,
+            "date": "2026-11-06",
+            "order": 1,
+            "minutes": 60,
+            "priority": {
+              "score": 75,
+              "factors": [
+                {
+                  "factor": "urgency",
+                  "weight": 4,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "task_importance",
+                  "weight": 2,
+                  "normalized": 0.5,
+                  "contribution": 1
+                },
+                {
+                  "factor": "topic_importance",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "topic_difficulty",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "mastery_need",
+                  "weight": 1,
+                  "normalized": null,
+                  "contribution": null
+                },
+                {
+                  "factor": "workload_pressure",
+                  "weight": 2,
+                  "normalized": 1,
+                  "contribution": 2
+                }
+              ],
+              "available_weight": 4,
+              "days_until_last_allowed": null,
+              "eligible_capacity_minutes": 60,
+              "remaining_minutes": 60
+            },
+            "selection_reason": "priority",
+            "explanation": [
+              "60 minutos de los 60 pendientes antes de este bloque; no se modifica el progreso guardado.",
+              "Puntuación 75/100, normalizada solo sobre los factores disponibles.",
+              "Factores omitidos por falta de datos: urgency, topic_importance, topic_difficulty, mastery_need.",
+              "Mayor puntuación entre las alternativas con el mismo nivel de reparto por asignatura; desempate por plazo e ID."
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2026-11-07",
+        "iso_weekday": 6,
+        "capacity_source": "weekly",
+        "available_minutes": 0,
+        "allocated_minutes": 0,
+        "unallocated_minutes": 0,
+        "blocks": []
+      },
+      {
+        "date": "2026-11-08",
+        "iso_weekday": 7,
+        "capacity_source": "undefined",
+        "available_minutes": null,
+        "allocated_minutes": 0,
+        "unallocated_minutes": null,
+        "blocks": []
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": "50000000-0000-4000-8000-000000000001",
+        "subject_id": "20000000-0000-4000-8000-000000000001",
+        "remaining_minutes": 60,
+        "scheduled_minutes": 60,
+        "unplanned_minutes": 0,
+        "constraints": {
+          "deadline_inclusive": null,
+          "exam_exclusive": "2026-11-03"
+        },
+        "initial_priority": {
+          "score": 85.833333,
+          "factors": [
+            {
+              "factor": "urgency",
+              "weight": 4,
+              "normalized": 1,
+              "contribution": 4
+            },
+            {
+              "factor": "task_importance",
+              "weight": 2,
+              "normalized": 0.75,
+              "contribution": 1.5
+            },
+            {
+              "factor": "topic_importance",
+              "weight": 1,
+              "normalized": 1,
+              "contribution": 1
+            },
+            {
+              "factor": "topic_difficulty",
+              "weight": 1,
+              "normalized": 0.75,
+              "contribution": 0.75
+            },
+            {
+              "factor": "mastery_need",
+              "weight": 1,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "workload_pressure",
+              "weight": 2,
+              "normalized": 0.6666666666666666,
+              "contribution": 1.3333333333333333
+            }
+          ],
+          "available_weight": 10,
+          "days_until_last_allowed": 0,
+          "eligible_capacity_minutes": 90,
+          "remaining_minutes": 60
+        }
+      },
+      {
+        "task_id": "50000000-0000-4000-8000-000000000002",
+        "subject_id": "20000000-0000-4000-8000-000000000002",
+        "remaining_minutes": 150,
+        "scheduled_minutes": 90,
+        "unplanned_minutes": 60,
+        "constraints": {
+          "deadline_inclusive": "2026-11-05",
+          "exam_exclusive": null
+        },
+        "initial_priority": {
+          "score": 50,
+          "factors": [
+            {
+              "factor": "urgency",
+              "weight": 4,
+              "normalized": 0.25,
+              "contribution": 1
+            },
+            {
+              "factor": "task_importance",
+              "weight": 2,
+              "normalized": 0.5,
+              "contribution": 1
+            },
+            {
+              "factor": "topic_importance",
+              "weight": 1,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "topic_difficulty",
+              "weight": 1,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "mastery_need",
+              "weight": 1,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "workload_pressure",
+              "weight": 2,
+              "normalized": 1,
+              "contribution": 2
+            }
+          ],
+          "available_weight": 8,
+          "days_until_last_allowed": 3,
+          "eligible_capacity_minutes": 150,
+          "remaining_minutes": 150
+        }
+      },
+      {
+        "task_id": "50000000-0000-4000-8000-000000000003",
+        "subject_id": "20000000-0000-4000-8000-000000000002",
+        "remaining_minutes": 60,
+        "scheduled_minutes": 60,
+        "unplanned_minutes": 0,
+        "constraints": {
+          "deadline_inclusive": null,
+          "exam_exclusive": null
+        },
+        "initial_priority": {
+          "score": 39.285714,
+          "factors": [
+            {
+              "factor": "urgency",
+              "weight": 4,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "task_importance",
+              "weight": 2,
+              "normalized": 0.5,
+              "contribution": 1
+            },
+            {
+              "factor": "topic_importance",
+              "weight": 1,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "topic_difficulty",
+              "weight": 1,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "mastery_need",
+              "weight": 1,
+              "normalized": null,
+              "contribution": null
+            },
+            {
+              "factor": "workload_pressure",
+              "weight": 2,
+              "normalized": 0.2857142857142857,
+              "contribution": 0.5714285714285714
+            }
+          ],
+          "available_weight": 4,
+          "days_until_last_allowed": null,
+          "eligible_capacity_minutes": 210,
+          "remaining_minutes": 60
+        }
+      }
+    ],
+    "ignored_tasks": [],
+    "unplanned": [
+      {
+        "task_id": "50000000-0000-4000-8000-000000000002",
+        "subject_id": "20000000-0000-4000-8000-000000000002",
+        "remaining_minutes": 150,
+        "scheduled_minutes": 90,
+        "unplanned_minutes": 60,
+        "reason": "deadline_capacity_shortfall",
+        "constraints": {
+          "deadline_inclusive": "2026-11-05",
+          "exam_exclusive": null
+        }
+      }
+    ],
+    "warnings": [
+      {
+        "code": "UNDEFINED_AVAILABILITY",
+        "severity": "warning",
+        "date": "2026-11-05",
+        "message": "Disponibilidad sin definir: no se asigna trabajo el 2026-11-05."
+      },
+      {
+        "code": "UNDEFINED_AVAILABILITY",
+        "severity": "warning",
+        "date": "2026-11-08",
+        "message": "Disponibilidad sin definir: no se asigna trabajo el 2026-11-08."
+      },
+      {
+        "code": "MISSING_MASTERY",
+        "severity": "info",
+        "task_id": "50000000-0000-4000-8000-000000000001",
+        "topic_id": "30000000-0000-4000-8000-000000000001",
+        "message": "Dominio no evaluado; el factor de dominio se omite, no se interpreta como dominio bajo."
+      },
+      {
+        "code": "MISSING_TOPIC",
+        "severity": "info",
+        "task_id": "50000000-0000-4000-8000-000000000002",
+        "message": "La tarea no tiene tema vinculado: no se presuponen dificultad, importancia del tema ni dominio."
+      },
+      {
+        "code": "MISSING_TOPIC",
+        "severity": "info",
+        "task_id": "50000000-0000-4000-8000-000000000003",
+        "message": "La tarea no tiene tema vinculado: no se presuponen dificultad, importancia del tema ni dominio."
+      },
+      {
+        "code": "NO_DEADLINE",
+        "severity": "info",
+        "task_id": "50000000-0000-4000-8000-000000000003",
+        "message": "Sin fecha límite ni examen vinculado: no se inventa un plazo."
+      },
+      {
+        "code": "HORIZON_OVERLOAD",
+        "severity": "warning",
+        "shortfall_minutes": 60,
+        "message": "El trabajo pendiente supera la capacidad conocida de estos siete días. Esto no demuestra incumplimiento de plazos posteriores al horizonte."
+      },
+      {
+        "code": "DEADLINE_OVERLOAD",
+        "severity": "warning",
+        "date": "2026-11-05",
+        "shortfall_minutes": 60,
+        "message": "Falta capacidad conocida para completar todo el trabajo con último día permitido hasta 2026-11-05."
+      },
+      {
+        "code": "UNPLANNED_WORK",
+        "severity": "warning",
+        "task_id": "50000000-0000-4000-8000-000000000002",
+        "shortfall_minutes": 60,
+        "message": "Parte del trabajo no cabe antes de su plazo o examen."
+      }
+    ],
+    "summary": {
+      "known_capacity_minutes": 210,
+      "undefined_days": 2,
+      "remaining_minutes": 270,
+      "scheduled_minutes": 210,
+      "unplanned_minutes": 60
+    }
+  }
+}
