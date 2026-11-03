@@ -51,3 +51,6 @@ supabase/.branches/
 *.njsproj
 *.sln
 *.sw?
+
+# Private chat exports
+docs/historial-chat-*.md
