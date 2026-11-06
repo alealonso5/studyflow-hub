@@ -91,10 +91,52 @@ ni cambia el progreso; al cambiar datos o fechas avisa para regenerar.
 
 Se conserva **Configurar disponibilidad**. No se genera un plan al entrar ni se
 usan datos de demostración como sustitutos. La revisión local incluye 25 pruebas
-nuevas y navegación con fixtures en escritorio/móvil. **La validación de esta
-pantalla con dos usuarios reales de Supabase TEST queda pendiente**. Sigue la
-[guía técnica y lista de comprobaciones de Fase 3B-1](docs/planning-preview-ui-phase-3b-1.md).
-Esta entrega está en `codex/planning-preview-ui`, sin commit ni publicación.
+nuevas y navegación con fixtures en escritorio/móvil. La Fase 3B-1 está completada
+e integrada en `main`, según la confirmación del responsable. Su
+[guía técnica de Fase 3B-1](docs/planning-preview-ui-phase-3b-1.md) conserva el
+procedimiento y el alcance de la entrega original.
+
+## Fase 3B-2A: backend de persistencia
+
+En `codex/planning-persistence-v1` se preparan tablas de planes/bloques, RPC
+atómicas, revisiones, validación de origen y aceptación explícita. La interfaz
+sigue generando propuestas temporales y el motor V1 se conserva.
+
+Según la **evidencia comunicada por el responsable**, la octava migración está
+aplicada exclusivamente en **Supabase TEST**, con **ocho migraciones registradas**.
+No se ha aplicado al proyecto original y `.env.local` sigue apuntando al original.
+La migración añade triggers de versión a las fuentes y revoca TRUNCATE de los roles de aplicación. Guardar
+o aceptar no cambia progreso ni disponibilidad. Los planes aceptados reservan
+horizontes sin solapamiento y minutos de tarea; la liberación de reservas requiere
+otra fase.
+
+El responsable comunica **163 comprobaciones SQL nuevas y 159 históricas superadas**
+en TEST, HTTP con dos usuarios nuevos, aislamiento RLS y guardado/edición/aceptación
+con resultado PASS. También confirma los cinco casos de concurrencia A–E: conflictos
+de revisión en edición y aceptación, rechazo por origen desactualizado, plan
+aceptado marcado como desactualizado y serialización `40001` en REPEATABLE READ.
+El progreso de la tarea de prueba se restauró a cero. **Codex no ejecutó estas
+pruebas remotas**; se distinguen de las comprobaciones locales con PGlite.
+
+Consulta [arquitectura y contratos](docs/planning-persistence-v1-phase-3b-2a.md) y
+[resultados comunicados y procedimientos de regresión en TEST](docs/planning-persistence-v1-test-validation.md).
+No vuelvas a aplicar la octava al TEST ya validado. No se ha realizado commit,
+push ni merge.
+
+## Rediseño UX/UI y corrección de vigencia
+
+La propuesta temporal presenta resumen, agenda de siete días, trabajo sin
+planificar y avisos agrupados, conservando el motor. Generar o regenerar con
+lecturas estables mantiene la propuesta actualizada; cambios de origen o fecha
+y recuperar el foco después de generar conservan la advertencia preventiva.
+Cambiar de usuario retira la propuesta anterior. La web todavía no ofrece
+acciones de persistencia: validar las RPC no las conecta a la interfaz.
+
+Revisa el [rediseño](docs/planning-preview-ux-refresh.md), la
+[vigencia](docs/planning-preview-freshness.md) y el
+[inventario definitivo en dos grupos](docs/planning-integration-readiness.md).
+Las comprobaciones visuales documentadas usan fixtures locales; la evidencia
+remota comunicada corresponde al backend.
 
 ## Requisitos y gestor de paquetes
 
@@ -124,8 +166,8 @@ npm ci
 if ($LASTEXITCODE -ne 0) { throw 'La instalacion no ha terminado correctamente.' }
 ```
 
-El clon usa `main`, que contiene hasta Fase 3A según el responsable. La Fase 3B-1
-está en la copia local de `codex/planning-preview-ui` y aún no se ha publicado. Si ya tienes
+El clon usa `main`, que contiene hasta Fase 3B-1 según el responsable. La Fase 3B-2A
+está en la copia local de `codex/planning-persistence-v1` y aún no se ha publicado. Si ya tienes
 la copia de trabajo con cambios locales, ábrela en VS Code y consérvala; no clones
 encima ni sustituyas sus archivos. `npm ci` regenera `node_modules` a partir del
 lockfile, por lo que conviene detener antes el servidor local de ese proyecto.
@@ -134,6 +176,9 @@ lockfile, por lo que conviene detener antes el servidor local de ese proyecto.
 
 Primero prepara el esquema con [la guía de Supabase](docs/supabase-validation.md).
 Las migraciones necesitan un **Supabase inicializado**, no un PostgreSQL vacío.
+Las ocho versiones ya están registradas en el TEST validado, según el responsable.
+Para una instalación TEST nueva, sigue su guía específica y comprueba historial y
+dry-run antes de aplicar SQL o comandos CLI de las guías históricas.
 No vuelvas a aplicarlas sobre el TEST ya validado ni sobre el proyecto original.
 
 Solo en una instalación nueva donde aún no exista `.env.local`, crea ese archivo
@@ -193,12 +238,16 @@ node --check scripts/verify-planner-supabase.mjs
 npm run build
 ```
 
-Comprueba el código de salida de cada comando antes de continuar. Las **149 pruebas
+Comprueba el código de salida de cada comando antes de continuar. Las **213 pruebas
 locales** incluyen las 26 de Fase 1, 16 de lógica de Fase 2A, 14 de tareas y 10 de
 renderizado de fases 2A/2B; se añaden 18 de disponibilidad y 10 de su renderizado
 real mediante Vite, más 30 del motor semanal (incluidos 260 escenarios reproducibles)
-y 25 de la integración de propuesta semanal (16 de adaptador y 9 de renderizado).
-No ejecutan SQL ni llaman a Supabase. La integración HTTP es una acción
+y 25 de la integración de propuesta semanal (16 de adaptador y 9 de renderizado),
+más 32 de persistencia (21 API, 5 SQL y 6 guardas), 15 del rediseño y 17 de vigencia.
+Las pruebas SQL de persistencia ejecutan las ocho
+migraciones y las suites SQL en PGlite, PostgreSQL en memoria con Auth/Storage
+simulados; no llaman a Supabase. PGlite es solo una dependencia de desarrollo.
+La integración HTTP es una acción
 separada y explícita; conserva sus fixtures y exige cuentas nuevas/vacías para repetirla.
 
 El build local usa la configuración existente `@lovable.dev/vite-tanstack-config`.
@@ -212,7 +261,8 @@ y recompila si corresponde. No uses un build antiguo para validar otro destino.
 
 - `src/features/auth`, `subjects`, `documents`: funcionalidades existentes persistentes.
 - `src/features/exams`, `subject-topics`, `study-tasks`, `availability`, `planning`: Fase 1.
-- `supabase/migrations`: las siete migraciones, con sus nombres originales.
+- `supabase/migrations`: ocho migraciones; aplicadas y registradas en TEST según el responsable,
+  con las siete históricas intactas. La octava no se ha aplicado al proyecto original.
 - `supabase/checks` y `supabase/tests`: catálogo y pruebas SQL transaccionales con ROLLBACK.
 - `tests` y `scripts`: pruebas locales e integración HTTP optativa.
 - [Modelo y decisiones de datos](docs/planner-data-foundations.md).
@@ -225,6 +275,8 @@ y recompila si corresponde. No uses un build antiguo para validar otro destino.
 - [Disponibilidad semanal, excepciones y validación: Fase 2C](docs/planner-availability-ui-phase-2c.md).
 - [Motor semanal, fórmula y ejemplo real: Fase 3A](docs/planning-engine-v1-phase-3a.md).
 - [Propuesta semanal en la web y validación A/B: Fase 3B-1](docs/planning-preview-ui-phase-3b-1.md).
+- [Persistencia, contratos y garantías: Fase 3B-2A](docs/planning-persistence-v1-phase-3b-2a.md).
+- [Revisión y validación de persistencia en TEST](docs/planning-persistence-v1-test-validation.md).
 
 El repositorio reproduce código y esquema; no contiene usuarios, sesiones, documentos
 subidos ni copias de los datos remotos. Las instrucciones CLI mantienen el historial
