@@ -11,15 +11,22 @@ import { AvailabilitySettings } from "../../availability/AvailabilitySettings";
 import { PlanningError, PlanningField, PlanningLoading } from "../components/PlanningFeedback";
 import { useLocalToday } from "../use-local-today";
 import { PlanProposalView } from "./PlanProposalView";
-import { isPreviewStale, observePlanningChanges } from "./preview-freshness";
+import {
+  createPreviewFreshness,
+  isPreviewStale,
+  observePlanningChanges,
+  observePlanningPresence,
+  PreviewChangedDuringGenerationError,
+} from "./preview-freshness";
 import {
   planningPreviewError,
   previewRange,
   requestPlanningPreview,
   type GeneratedPlanningPreview,
+  type PlanningSnapshot,
 } from "./preview-data";
 
-const subtitle = "Una propuesta de siete días calculada con tus tareas, plazos y disponibilidad.";
+const subtitle = "Organiza siete días con tus tareas y tu tiempo disponible.";
 export function PlanningPreview() {
   const { user, loading, error } = useAuth();
   if (isSupabaseConfigured && !loading && !error && user)
@@ -54,8 +61,22 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
   const client = useQueryClient();
   const today = useLocalToday();
   const [startDate, setStartDate] = useState(today);
+  const [availabilityOpen, setAvailabilityOpen] = useState(false);
+  const availabilityRef = useRef<HTMLDivElement>(null);
+  function openAvailability() {
+    setAvailabilityOpen(true);
+    requestAnimationFrame(() => {
+      const section = availabilityRef.current;
+      section?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+      section?.querySelector("button")?.focus({ preventScroll: true });
+    });
+  }
   const [revision, setRevision] = useState(0);
-  const revisionRef = useRef(0);
+  const snapshotRef = useRef<PlanningSnapshot | null>(null);
+  const [freshness] = useState(() => createPreviewFreshness(setRevision));
   const [result, setResult] = useState<{
     preview: GeneratedPlanningPreview;
     revision: number;
@@ -67,50 +88,62 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
     validDate = false;
   }
   useEffect(() => {
-    const mark = () => {
-      revisionRef.current += 1;
-      setRevision(revisionRef.current);
-    };
-    const unsubscribe = observePlanningChanges(client, userId, mark);
-    const visible = () => {
-      if (document.visibilityState === "visible") mark();
-    };
-    window.addEventListener("focus", mark);
-    document.addEventListener("visibilitychange", visible);
+    const unsubscribe = observePlanningChanges(
+      client,
+      userId,
+      freshness.markSourceChanged,
+      () => snapshotRef.current,
+    );
+    const stopPresence = observePlanningPresence(
+      window,
+      document,
+      freshness.markPossibleExternalChange,
+    );
     return () => {
       unsubscribe();
-      window.removeEventListener("focus", mark);
-      document.removeEventListener("visibilitychange", visible);
+      stopPresence();
     };
-  }, [client, userId]);
+  }, [client, userId, freshness]);
   const generation = useMutation({
     mutationKey: ["planning-preview-generation", userId],
     gcTime: 0,
-    mutationFn: ({ date }: { date: string; revision: number }) =>
-      requestPlanningPreview(client, userId, date),
-    onMutate: () => setResult(null),
-    onSuccess: (preview, variables) => setResult({ preview, revision: variables.revision }),
+    mutationFn: ({ date }: { date: string }) =>
+      freshness.generate(() => requestPlanningPreview(client, userId, date)),
+    onMutate: () => {
+      snapshotRef.current = null;
+      setResult(null);
+    },
+    onSuccess: ({ preview, revision }) => {
+      snapshotRef.current = preview.snapshot;
+      setResult({ preview, revision });
+    },
     retry: false,
   });
   function generate() {
     if (!validDate || generation.isPending) return;
-    generation.mutate({ date: startDate, revision: revisionRef.current });
+    generation.mutate({ date: startDate });
   }
-  const failure = generation.isError ? planningPreviewError(generation.error) : null;
+  const failure = generation.isError
+    ? generation.error instanceof PreviewChangedDuringGenerationError
+      ? { kind: "query" as const, message: generation.error.message }
+      : planningPreviewError(generation.error)
+    : null;
   const stale = Boolean(
     result &&
     isPreviewStale(result.preview.snapshot.startDate, startDate, result.revision, revision),
   );
   return (
-    <div className="space-y-6">
-      <PageHeader title="Mi plan de estudio" subtitle={subtitle} />
+    <div className="space-y-4">
+      <div className="[&>header]:mb-5">
+        <PageHeader title="Mi plan de estudio" subtitle={subtitle} />
+      </div>
       <form
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           generate();
         }}
-        className="flex flex-wrap items-end justify-between gap-4 rounded-3xl bg-card p-5 shadow-card ring-1 ring-border sm:p-6"
+        className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-border/80 bg-card p-4 shadow-soft"
       >
         <PlanningField
           id="planning-start-date"
@@ -120,7 +153,7 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
               ? "Elige una fecha civil válida que permita mostrar siete días (hasta el 25/12/9999)."
               : undefined
           }
-          hint="Inicialmente hoy, según la fecha local de tu dispositivo."
+          hint="Siete días desde esta fecha."
         >
           <Input
             id="planning-start-date"
@@ -138,19 +171,29 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
         </PlanningField>
         <Button
           type="submit"
-          className="rounded-xl shadow-primary"
+          className="min-h-11 rounded-xl shadow-primary"
           disabled={!validDate || generation.isPending}
         >
-          {generation.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}Generar mi
-          plan
+          {generation.isPending ? (
+            <Loader2 className="animate-spin motion-reduce:animate-none" />
+          ) : (
+            <Sparkles />
+          )}
+          {generation.isPending ? "Generando…" : "Generar mi plan"}
         </Button>
       </form>
-      <Collapsible className="rounded-3xl border border-border bg-card/60 p-4 sm:p-5">
+      <Collapsible
+        id="planning-availability"
+        ref={availabilityRef}
+        open={availabilityOpen}
+        onOpenChange={setAvailabilityOpen}
+        className="scroll-mt-6"
+      >
         <CollapsibleTrigger asChild>
           <Button
             type="button"
             variant="ghost"
-            className="h-auto max-w-full justify-start whitespace-normal text-left"
+            className="min-h-10 max-w-full justify-start rounded-xl whitespace-normal text-left text-xs text-muted-foreground"
           >
             <Settings2 className="shrink-0" />
             Configurar disponibilidad
@@ -162,12 +205,26 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
         </CollapsibleContent>
       </Collapsible>
       {generation.isPending ? (
-        <div className="rounded-3xl bg-card p-6 shadow-card ring-1 ring-border">
-          <PlanningLoading />
-          <p className="text-sm text-muted-foreground">
-            Leyendo tus asignaturas, exámenes, temas, tareas y disponibilidad. La propuesta se
-            generará cuando estén todos los datos.
+        <div
+          role="status"
+          aria-live="polite"
+          className="space-y-4 rounded-2xl border border-border bg-card p-5"
+        >
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <Loader2
+              className="size-4 animate-spin text-primary motion-reduce:animate-none"
+              aria-hidden
+            />
+            Preparando tu semana…
           </p>
+          <div aria-hidden className="space-y-3">
+            {[0, 1, 2].map((row) => (
+              <div
+                key={row}
+                className="h-12 animate-pulse rounded-xl bg-muted/70 motion-reduce:animate-none"
+              />
+            ))}
+          </div>
         </div>
       ) : null}
       {failure ? (
@@ -191,16 +248,17 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
         <PlanProposalView
           preview={result.preview}
           stale={stale}
-          busy={generation.isPending}
+          busy={generation.isPending || !validDate}
           onRegenerate={generate}
+          onConfigureAvailability={openAvailability}
         />
       ) : !generation.isPending && !failure ? (
-        <div className="flex gap-3 rounded-3xl border border-dashed border-border bg-muted/20 p-6">
+        <div className="flex items-start gap-4 rounded-2xl border border-dashed border-border bg-card/60 px-5 py-8">
           <CalendarDays className="mt-0.5 size-5 shrink-0 text-primary" />
           <div>
             <h2 className="font-semibold">Tu próxima semana empieza aquí</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Elige la fecha y pulsa Generar mi plan. La propuesta será temporal y no cambiará tus
+            <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
+              Elige una fecha y pulsa Generar mi plan. Verás qué estudiar cada día, sin cambiar tus
               tareas ni su progreso.
             </p>
           </div>

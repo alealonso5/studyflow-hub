@@ -8,6 +8,7 @@ import {
   snapshotFromDatabase,
   previewDatabase,
   previewUserA,
+  previewUserB,
 } from "./support/planning-preview-fixtures.mjs";
 let server, PlanProposalView, PlanDayCard, PlanningPreview, generatePreview, AuthContext;
 const original = [process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY];
@@ -80,6 +81,7 @@ function renderProposal(preview = generatePreview(snapshotFromDatabase()), props
     stale: false,
     busy: false,
     onRegenerate() {},
+    onConfigureAvailability() {},
     ...props,
   });
 }
@@ -104,7 +106,7 @@ test("daily cards preserve every block's task, subject, topic, order, minutes an
   const preview = generatePreview(snapshotFromDatabase());
   for (const day of preview.proposal.days) {
     const html = render(PlanDayCard, { day, snapshot: preview.snapshot });
-    const cards = html.match(/<li class="min-w-0[\s\S]*?<\/li>/g) ?? [];
+    const cards = html.split('data-planning-block="true"').slice(1);
     assert.equal(cards.length, day.blocks.length);
     for (const [index, block] of day.blocks.entries()) {
       const card = cards[index];
@@ -116,22 +118,23 @@ test("daily cards preserve every block's task, subject, topic, order, minutes an
       const score = new Intl.NumberFormat("es", { maximumFractionDigits: 6 }).format(
         block.priority.score,
       );
-      assert.ok(text(card).includes("Prioridad: " + score + "/100"));
-      assert.ok(card.includes("Por qué se recomienda"));
+      assert.ok(text(card).includes("Puntuación exacta: " + score + "/100"));
+      assert.match(card, /aria-label="Prioridad (alta|media|baja)"/);
+      assert.ok(card.includes("¿Por qué esta tarea?"));
       assert.ok(card.includes("border-left-color:" + subject.color));
-      if (block.topic_id) assert.ok(card.includes("Tema: Matrices"));
+      if (block.topic_id) assert.ok(text(card).includes("Tema: Matrices"));
     }
     const plain = text(html);
-    assert.ok(plain.includes("Planificados" + day.allocated_minutes + " min"));
+    assert.ok(plain.includes("Planificados: " + day.allocated_minutes + " min"));
     assert.ok(
       plain.includes(
-        "Disponibles" +
+        "Disponibles: " +
           (day.available_minutes === null ? "Sin definir" : day.available_minutes + " min"),
       ),
     );
     assert.ok(
       plain.includes(
-        "Libres" +
+        "Libres: " +
           (day.unallocated_minutes === null ? "Sin definir" : day.unallocated_minutes + " min"),
       ),
     );
@@ -142,16 +145,20 @@ test("weekly summary displays engine totals and coverage, never completed study 
   const html = renderProposal(),
     plain = text(html);
   for (const value of [
-    "Estudio pendiente270 min",
-    "Planificado210 min",
-    "Sin planificar60 min",
-    "Capacidad conocida210 min",
-    "Días sin definir2",
+    "Trabajo pendiente",
+    "Planificado",
+    "Sin planificar",
+    "Capacidad conocida",
+    "2 días sin definir",
   ])
     assert.ok(plain.includes(value), value);
-  assert.match(html, /78% planificado/);
+  assert.match(html, /aria-label="210 minutos planificado"/);
+  assert.match(html, /aria-label="270 minutos trabajo pendiente"/);
+  assert.match(html, /aria-label="60 minutos sin planificar"/);
+  assert.match(html, /aria-label="210 minutos de capacidad"/);
+  assert.match(plain, /78% de cobertura/);
   assert.match(html, /aria-valuenow="78"/);
-  assert.match(html, /no tiempo realmente estudiado/);
+  assert.match(html, /Planificado, no estudiado/);
   assert.match(html, /Propuesta temporal · No guardada/);
   assert.doesNotMatch(html, />Aceptar|>Aprobar|>Editar bloque|>Completar/);
 });
@@ -164,7 +171,7 @@ test("zero exception, unknown day and positive unused time have distinct states"
   });
   assert.match(exception, /Sin estudio/);
   assert.match(exception, /Disponibilidad de una excepción/);
-  assert.match(exception, /cero minutos/);
+  assert.match(text(exception), /Disponibles: 0 min/);
   const unknown = render(PlanDayCard, {
     day: preview.proposal.days[3],
     snapshot: preview.snapshot,
@@ -176,7 +183,7 @@ test("zero exception, unknown day and positive unused time have distinct states"
   const free = generatePreview(empty);
   const html = render(PlanDayCard, { day: free.proposal.days[0], snapshot: free.snapshot });
   assert.match(html, /Tiempo disponible/);
-  assert.match(html, /no ha asignado tareas/);
+  assert.match(html, /Sin estudio programado/);
 });
 
 test("warnings retain original important messages and pending work exact minutes and names", () => {
@@ -184,7 +191,7 @@ test("warnings retain original important messages and pending work exact minutes
   const html = renderProposal(preview);
   for (const warning of preview.proposal.warnings.filter((w) => w.severity === "warning"))
     assert.ok(text(html).includes(warning.message), warning.message);
-  assert.match(html, /Advertencias importantes/);
+  assert.match(html, /Cosas que revisar/);
   assert.match(html, /Información adicional/);
   assert.match(html, /Trabajo que queda sin planificar/);
   for (const work of preview.proposal.unplanned) {
@@ -216,7 +223,7 @@ test("stale proposals remain explicitly labelled with their original dates and c
   const html = renderProposal(undefined, { stale: true, busy: true });
   assert.match(html, /Esta propuesta puede estar desactualizada/);
   assert.match(html, /estas tarjetas conservan el resultado anterior/);
-  assert.match(html, /disabled[^>]*>Regenerar propuesta/);
+  assert.match(html, /disabled[^>]*>[\s\S]*?Regenerar propuesta/);
   assert.match(html, /dateTime="2026-11-02"/);
 });
 
@@ -243,4 +250,70 @@ test("authenticated initial screen preserves availability and never automaticall
   assert.match(html, /Excepciones/);
   assert.match(html, /Cargando datos/);
   assert.doesNotMatch(html, /<article |Propuesta semanal generada/);
+});
+
+test("explanations are closed native disclosures with exact priority, factors and original engine reasoning", () => {
+  const preview = generatePreview(snapshotFromDatabase());
+  const html = render(PlanDayCard, { day: preview.proposal.days[0], snapshot: preview.snapshot });
+  assert.match(html, /<details class="group\/why/);
+  assert.doesNotMatch(html, /<details[^>]*\sopen(?:=|>)/);
+  for (const block of preview.proposal.days[0].blocks) {
+    const score = new Intl.NumberFormat("es", { maximumFractionDigits: 6 }).format(
+      block.priority.score,
+    );
+    assert.ok(text(html).includes("Puntuación exacta: " + score + "/100"));
+    for (const message of block.explanation) assert.ok(text(html).includes(message));
+  }
+  assert.match(html, /Factores de la recomendación/);
+  assert.match(html, /sin datos, no se utiliza/);
+});
+test("review groups expose the past-exam task's real remaining work and retain original critical codes", () => {
+  const snapshot = snapshotFromDatabase();
+  snapshot.exams[0].exam_date = "2026-11-01";
+  snapshot.tasks[0].estimated_minutes = 85;
+  const preview = generatePreview(snapshot),
+    html = renderProposal(preview);
+  assert.match(html, /Examen alcanzado al iniciar la semana/);
+  assert.match(html, /55 min sin planificar/);
+  for (const warning of preview.proposal.warnings) assert.ok(text(html).includes(warning.message));
+  assert.equal((html.match(/>EXAM_ALREADY_REACHED<\/code>/g) || []).length, 1);
+  assert.match(html, /href="\/asignaturas"/);
+  assert.match(html, /href="#planning-review"/);
+});
+test("encoded labels display as safe React text and never become executable HTML", () => {
+  const snapshot = snapshotFromDatabase();
+  snapshot.subjects[0].name = "&#x45;spañol &amp; literatura";
+  snapshot.tasks[0].title = "Repasar&#x20;&lt;img src=x onerror=alert(1)&gt;";
+  const html = renderProposal(generatePreview(snapshot));
+  assert.match(html, /Español &amp; literatura/);
+  assert.match(html, /Repasar &lt;img/);
+  assert.doesNotMatch(html, /&amp;#x20;|&amp;#x45;|<img[ >]|<script[ >]/);
+});
+test("rendering a new owner's proposal cannot reuse the previous owner's labels", () => {
+  const db = previewDatabase();
+  const a = renderProposal(generatePreview(snapshotFromDatabase(db, previewUserA)));
+  const b = renderProposal(generatePreview(snapshotFromDatabase(db, previewUserB)));
+  assert.match(a, /Repasar matrices/);
+  assert.doesNotMatch(a, /Tarea privada de B/);
+  assert.match(b, /Tarea privada de B/);
+  assert.doesNotMatch(b, /Repasar matrices|Preparar ensayo/);
+});
+test("a completed workload and a zero-capacity week remain distinct without invented blocks", () => {
+  const done = snapshotFromDatabase();
+  for (const task of done.tasks) task.status = "completed";
+  const completed = renderProposal(generatePreview(done));
+  assert.match(completed, /Semana sin estudio pendiente/);
+  assert.doesNotMatch(completed, /data-planning-block="true"/);
+  const zero = snapshotFromDatabase();
+  zero.weekly = Array.from({ length: 7 }, (_, index) => ({
+    id: "zero" + index,
+    user_id: previewUserA,
+    iso_weekday: index + 1,
+    available_minutes: 0,
+  }));
+  zero.overrides = [];
+  const html = renderProposal(generatePreview(zero));
+  assert.match(html, /No hay minutos disponibles/);
+  assert.equal((html.match(/Sin estudio<span/g) || []).length, 7);
+  assert.doesNotMatch(html, /data-planning-block="true"/);
 });

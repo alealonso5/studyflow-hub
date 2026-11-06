@@ -1,146 +1,149 @@
-import { BookOpen, ChevronDown, Clock3, Info } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { formatPlanningDate } from "../civil-dates";
+import { ChevronDown, Clock3 } from "lucide-react";
 import { isoDays } from "../../availability/form-inputs";
-import type { PlannedDay } from "../engine";
+import { formatPlanningDate } from "../civil-dates";
+import type { PlannedDay } from "../engine/index";
 import type { PlanningSnapshot } from "./preview-data";
+import { displayText, formatMinutes, priorityLabel } from "./presentation";
+import { BlockExplanation } from "./BlockExplanation";
 
 export function PlanDayCard({ day, snapshot }: { day: PlannedDay; snapshot: PlanningSnapshot }) {
-  const status =
+  const dayName = isoDays[day.iso_weekday - 1].label;
+  const emptyLabel =
     day.available_minutes === null
       ? "Sin disponibilidad configurada"
       : day.available_minutes === 0
         ? "Sin estudio"
-        : day.blocks.length
-          ? "Estudio propuesto"
-          : "Tiempo disponible";
+        : "Tiempo disponible";
   return (
     <article
-      className="min-w-0 overflow-hidden rounded-3xl bg-card shadow-card ring-1 ring-border"
-      aria-label={isoDays[day.iso_weekday - 1].label + " " + formatPlanningDate(day.date)}
+      className="min-w-0 border-b border-border/70 last:border-b-0 md:grid md:grid-cols-[116px_minmax(0,1fr)]"
+      aria-label={dayName + " " + formatPlanningDate(day.date)}
     >
-      <div className="space-y-3 border-b border-border bg-muted/20 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {isoDays[day.iso_weekday - 1].label}
-            </p>
-            <h3 className="mt-1 font-bold">
-              <time dateTime={day.date}>{formatPlanningDate(day.date)}</time>
-            </h3>
-          </div>
-          <Badge
-            variant={day.blocks.length ? "default" : "secondary"}
-            className="max-w-full whitespace-normal"
-          >
-            {status}
-          </Badge>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-4 md:block md:space-y-1.5 md:border-r md:border-border/50 md:py-4">
+        <div>
+          <h3 className="text-sm font-semibold">{dayName}</h3>
+          <time className="text-xs text-muted-foreground" dateTime={day.date}>
+            {formatPlanningDate(day.date)}
+          </time>
         </div>
-        <dl className="grid grid-cols-3 gap-2 text-sm">
-          <div>
-            <dt className="text-xs text-muted-foreground">Disponibles</dt>
-            <dd className="break-words font-semibold">
-              {day.available_minutes === null ? "Sin definir" : day.available_minutes + " min"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Planificados</dt>
-            <dd className="break-words font-semibold">{day.allocated_minutes} min</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Libres</dt>
-            <dd className="break-words font-semibold">
-              {day.unallocated_minutes === null ? "Sin definir" : day.unallocated_minutes + " min"}
-            </dd>
-          </div>
-        </dl>
-        <p className="text-xs text-muted-foreground">
-          {day.capacity_source === "override"
-            ? "Disponibilidad de una excepción para esta fecha."
-            : day.capacity_source === "weekly"
-              ? "Disponibilidad de tu semana habitual."
-              : "No se ha supuesto tiempo libre para este día."}
-        </p>
-      </div>
-      {day.blocks.length ? (
-        <ol className="space-y-3 p-4">
-          {day.blocks.map((block) => {
-            const subject = snapshot.subjects.find((row) => row.id === block.subject_id);
-            const task = snapshot.tasks.find((row) => row.id === block.task_id);
-            const topic = snapshot.topics.find((row) => row.id === block.topic_id);
-            const accent =
-              subject && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(subject.color)
-                ? subject.color
-                : undefined;
-            return (
-              <li
-                key={block.id}
-                className="min-w-0 space-y-3 rounded-2xl border border-l-4 border-border border-l-primary bg-background/70 p-4"
-                style={accent ? { borderLeftColor: accent } : undefined}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
-                    <BookOpen className="size-3.5 shrink-0" />
-                    <span className="break-words">
-                      {subject?.name ?? "Asignatura no disponible"}
+        {day.blocks.length ? (
+          <p
+            className="flex items-center gap-1 text-xs font-medium text-primary"
+            aria-label={day.allocated_minutes + " minutos planificados"}
+          >
+            <Clock3 className="size-3" aria-hidden />
+            {formatMinutes(day.allocated_minutes)}
+          </p>
+        ) : null}
+      </header>
+      <div
+        className={
+          "min-w-0 px-4 pb-3 pt-2 md:py-3 " +
+          (!day.blocks.length ? "flex flex-wrap items-center justify-between gap-x-2" : "")
+        }
+      >
+        {day.blocks.length ? (
+          <ol className="grid items-start gap-2.5 lg:grid-cols-2">
+            {day.blocks.map((block) => {
+              const subject = snapshot.subjects.find((row) => row.id === block.subject_id);
+              const task = snapshot.tasks.find((row) => row.id === block.task_id);
+              const accent =
+                subject && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(subject.color)
+                  ? subject.color
+                  : undefined;
+              const priority = priorityLabel(block.priority.score);
+              return (
+                <li
+                  key={block.id}
+                  data-planning-block="true"
+                  className="min-w-0 rounded-xl border border-border/70 border-l-[3px] border-l-primary bg-muted/20 px-3 pt-2.5 shadow-[0_1px_2px_0_#00000003] transition-colors hover:bg-muted/40 motion-reduce:transition-none"
+                  style={accent ? { borderLeftColor: accent } : undefined}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 text-[11px] font-medium text-muted-foreground [overflow-wrap:anywhere]">
+                      {displayText(subject?.name ?? "Asignatura no disponible")}
+                    </p>
+                    <span className="shrink-0 text-xs font-semibold tabular-nums">
+                      {block.minutes} min
                     </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 text-sm font-semibold">
-                    <Clock3 className="size-3.5" />
-                    {block.minutes} min
-                  </span>
-                </div>
-                <h4 className="break-words font-semibold">
-                  {task?.title ?? "Tarea no disponible"}
-                </h4>
-                {topic ? (
-                  <p className="break-words text-xs text-muted-foreground">Tema: {topic.title}</p>
-                ) : null}
-                <p className="text-xs text-muted-foreground">
-                  Prioridad:{" "}
-                  {new Intl.NumberFormat("es", { maximumFractionDigits: 6 }).format(
-                    block.priority.score,
-                  )}
-                  /100
-                </p>
-                <Collapsible>
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-auto max-w-full justify-start whitespace-normal px-0 text-left text-xs"
-                    >
-                      <Info className="size-3.5 shrink-0" />
-                      Por qué se recomienda
-                      <ChevronDown className="size-3.5 shrink-0" />
-                    </Button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <ul className="mt-2 space-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                      {block.explanation.map((message, index) => (
-                        <li key={index} className="break-words">
-                          {message}
-                        </li>
+                  </div>
+                  <h4 className="mt-1 text-[13px] font-semibold leading-snug [overflow-wrap:anywhere]">
+                    {displayText(task?.title ?? "Tarea no disponible")}
+                  </h4>
+                  <span
+                    className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground"
+                    aria-label={priority.full}
+                  >
+                    <span className="inline-flex h-3 items-end gap-0.5" aria-hidden>
+                      {[1, 2, 3].map((bar) => (
+                        <span
+                          key={bar}
+                          className={
+                            "w-[3px] rounded-sm " +
+                            (bar <= priority.bars ? "bg-primary/80" : "bg-border")
+                          }
+                          style={{ height: bar * 3 + 2 }}
+                        />
                       ))}
-                    </ul>
-                  </CollapsibleContent>
-                </Collapsible>
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <p className="p-5 text-sm text-muted-foreground">
-          {day.available_minutes === null
-            ? "Configura este día en Tu disponibilidad para poder utilizarlo al regenerar."
-            : day.available_minutes === 0
-              ? "No se propone trabajo en un día con cero minutos."
-              : "Hay tiempo libre, pero el motor no ha asignado tareas para esta fecha."}
-        </p>
-      )}
+                    </span>
+                    {priority.label}
+                  </span>
+                  <BlockExplanation block={block} snapshot={snapshot} />
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="py-1 text-sm text-muted-foreground">
+            {emptyLabel}
+            {day.available_minutes !== null ? (
+              <span className="ml-1 text-xs text-muted-foreground/80">
+                · {day.available_minutes === 0 ? "0 min" : "Sin estudio programado"}
+              </span>
+            ) : null}
+          </p>
+        )}
+        <details className="group/capacity mt-1 text-[11px] text-muted-foreground">
+          <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            {!day.blocks.length
+              ? "Detalles"
+              : day.available_minutes === null
+                ? "Disponibilidad sin definir"
+                : day.available_minutes + " min disponibles"}
+            <ChevronDown
+              aria-hidden
+              className="size-3 transition-transform group-open/capacity:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <dl className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+            <div>
+              <dt className="inline">Disponibles: </dt>
+              <dd className="inline">
+                {day.available_minutes === null ? "Sin definir" : day.available_minutes + " min"}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline">Planificados: </dt>
+              <dd className="inline">{day.allocated_minutes} min</dd>
+            </div>
+            <div>
+              <dt className="inline">Libres: </dt>
+              <dd className="inline">
+                {day.unallocated_minutes === null
+                  ? "Sin definir"
+                  : day.unallocated_minutes + " min"}
+              </dd>
+            </div>
+          </dl>
+          <p className="mb-2">
+            {day.capacity_source === "override"
+              ? "Disponibilidad de una excepción para esta fecha."
+              : day.capacity_source === "weekly"
+                ? "Disponibilidad de tu semana habitual."
+                : "No se ha supuesto tiempo libre para este día."}
+          </p>
+        </details>
+      </div>
     </article>
   );
 }
