@@ -1,12 +1,27 @@
-import { useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronDown, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useBlocker } from "@tanstack/react-router";
+import { CalendarDays, ChevronDown, Loader2, Pencil, RefreshCw, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { addCivilDays } from "../../availability/helpers";
 import { formatPlanningDate } from "../civil-dates";
-import { getStudyPlan, listStudyPlans } from "../persistence/persistence.api";
+import {
+  getStudyPlan,
+  listStudyPlans,
+  PlanningPersistenceError,
+} from "../persistence/persistence.api";
 import type { ListStudyPlansInput, StudyPlanDetail, StudyPlan } from "../persistence/types";
 import { PlanningEmpty, PlanningError } from "../components/PlanningFeedback";
+import {
+  draftBlocksChanged,
+  createDraftSaveLock,
+  discardEditableBlocks,
+  editDraftBlock,
+  editableBlocksFromDetail,
+  removeDraftBlock,
+  saveDraftEdits,
+  type EditableDraftBlock,
+} from "./draft-editor";
 
 const pageSize = 25;
 
@@ -14,7 +29,239 @@ function statusLabel(status: "draft" | "accepted") {
   return status === "accepted" ? "Aceptado" : "Borrador";
 }
 
-export function PlanDetail({ detail, onBack }: { detail: StudyPlanDetail; onBack: () => void }) {
+function DraftPlanEditor({
+  detail,
+  onCancel,
+  onSaved,
+  onDirtyChange,
+}: {
+  detail: StudyPlanDetail;
+  onCancel: () => void;
+  onSaved: (updated: StudyPlanDetail) => void;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const [original] = useState(() => editableBlocksFromDetail(detail));
+  const [blocks, setBlocks] = useState(() => editableBlocksFromDetail(detail));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submitLock = useRef(createDraftSaveLock()).current;
+  const dirty = draftBlocksChanged(original, blocks);
+  const days = Array.from({ length: 7 }, (_, index) => addCivilDays(detail.plan.start_date, index));
+
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+
+  useBlocker({
+    shouldBlockFn: () =>
+      dirty &&
+      typeof window !== "undefined" &&
+      !window.confirm("Tienes cambios sin guardar. ¿Quieres salir y descartarlos?"),
+    enableBeforeUnload: dirty,
+  });
+
+  async function saveChanges() {
+    if (!dirty) return;
+    await submitLock.run(async () => {
+      setSaving(true);
+      setError(null);
+      try {
+        const updated = await saveDraftEdits(detail, blocks);
+        onSaved(updated);
+      } catch (cause) {
+        setError(
+          cause instanceof PlanningPersistenceError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : "No se pudieron guardar los cambios. Comprueba tu sesión y conexión.",
+        );
+      } finally {
+        setSaving(false);
+      }
+    });
+  }
+
+  function discardChanges() {
+    setBlocks(discardEditableBlocks(original));
+    setError(null);
+    onCancel();
+  }
+
+  return (
+    <div className="space-y-4" aria-label="Editar planificación">
+      <div>
+        <p className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+          Editando borrador
+        </p>
+        <h3 className="mt-1 text-base font-semibold">Ajusta los bloques de la semana</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Los cambios se mantienen aquí hasta que pulses Guardar cambios.
+        </p>
+      </div>
+      <div className="space-y-2">
+        {blocks.length ? (
+          blocks.map((block) => (
+            <EditableBlockRow
+              key={block.id}
+              block={block}
+              days={days}
+              disabled={saving}
+              maxMinutes={detail.plan.max_block_minutes}
+              onChange={(change) =>
+                setBlocks((current) => editDraftBlock(current, block.id, change))
+              }
+              onRemove={() => setBlocks((current) => removeDraftBlock(current, block.id))}
+            />
+          ))
+        ) : (
+          <PlanningEmpty>
+            El borrador no tiene bloques. Puedes guardar esta versión vacía.
+          </PlanningEmpty>
+        )}
+      </div>
+      {error ? (
+        <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-10 rounded-xl"
+          disabled={saving}
+          onClick={discardChanges}
+        >
+          Descartar
+        </Button>
+        <Button
+          type="button"
+          className="min-h-10 rounded-xl"
+          disabled={saving || !dirty}
+          onClick={() => void saveChanges()}
+        >
+          {saving ? (
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+          ) : (
+            <Save className="size-4" aria-hidden />
+          )}
+          {saving ? "Guardando…" : "Guardar cambios"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function EditableBlockRow({
+  block,
+  days,
+  disabled,
+  maxMinutes,
+  onChange,
+  onRemove,
+}: {
+  block: EditableDraftBlock;
+  days: string[];
+  disabled: boolean;
+  maxMinutes: number;
+  onChange: (change: Partial<Pick<EditableDraftBlock, "date" | "minutes">>) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-border/70 bg-card px-3 py-3">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] text-muted-foreground">{block.subject_name}</p>
+          <p className="mt-0.5 text-sm font-medium [overflow-wrap:anywhere]">{block.task_title}</p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-9 shrink-0 rounded-lg text-destructive"
+          aria-label={`Eliminar bloque: ${block.task_title}`}
+          disabled={disabled}
+          onClick={onRemove}
+        >
+          <Trash2 className="size-4" aria-hidden />
+        </Button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1.5 text-xs font-medium">
+          Día
+          <select
+            aria-label={`Día de ${block.task_title}`}
+            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal"
+            value={block.date}
+            disabled={disabled}
+            onChange={(event) => onChange({ date: event.target.value })}
+          >
+            {days.map((date) => (
+              <option key={date} value={date}>
+                {new Intl.DateTimeFormat("es", { weekday: "long", timeZone: "UTC" }).format(
+                  new Date(`${date}T00:00:00Z`),
+                )}{" "}
+                · {formatPlanningDate(date)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1.5 text-xs font-medium">
+          Minutos
+          <input
+            aria-label={`Minutos de ${block.task_title}`}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={maxMinutes}
+            step={1}
+            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal tabular-nums"
+            value={block.minutes}
+            disabled={disabled}
+            onChange={(event) => onChange({ minutes: Number(event.target.value) })}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+export function PlanDetail({
+  detail,
+  onBack,
+  onSaved,
+  onDirtyChange,
+}: {
+  detail: StudyPlanDetail;
+  onBack: () => void;
+  onSaved: (updated: StudyPlanDetail) => void;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const canEdit =
+    detail.plan.status === "draft" &&
+    !detail.is_stale &&
+    detail.blocks.every((block) => block.task_id !== null && block.subject_id !== null);
+  if (editing)
+    return (
+      <DraftPlanEditor
+        detail={detail}
+        onCancel={() => {
+          setEditing(false);
+          onDirtyChange(false);
+        }}
+        onSaved={(updated) => {
+          setEditing(false);
+          onDirtyChange(false);
+          setSavedNotice(true);
+          onSaved(updated);
+        }}
+        onDirtyChange={onDirtyChange}
+      />
+    );
   const { plan, blocks } = detail;
   const days = Array.from({ length: 7 }, (_, index) => addCivilDays(plan.start_date, index));
   return (
@@ -34,10 +281,26 @@ export function PlanDetail({ detail, onBack }: { detail: StudyPlanDetail; onBack
             </p>
           ) : null}
         </div>
-        <Button type="button" variant="outline" size="sm" className="rounded-xl" onClick={onBack}>
-          Volver a Mis planes
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canEdit ? (
+            <Button type="button" size="sm" className="rounded-xl" onClick={() => setEditing(true)}>
+              <Pencil className="size-3.5" aria-hidden />
+              Editar planificación
+            </Button>
+          ) : null}
+          <Button type="button" variant="outline" size="sm" className="rounded-xl" onClick={onBack}>
+            Volver a Mis planes
+          </Button>
+        </div>
       </div>
+      {savedNotice ? (
+        <p
+          role="status"
+          className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+        >
+          Cambios guardados y actualizados desde Supabase.
+        </p>
+      ) : null}
       <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
         {days.map((date) => {
           const dayBlocks = blocks
@@ -173,6 +436,9 @@ export function PlanListItem({
 
 export function MyStudyPlans({ userId }: { userId: string }) {
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [dirtyDraftEditing, setDirtyDraftEditing] = useState(false);
+  const queryClient = useQueryClient();
+  const onDirtyChange = useCallback((dirty: boolean) => setDirtyDraftEditing(dirty), []);
   const plans = useInfiniteQuery({
     queryKey: ["study-plans", userId],
     queryFn: ({ pageParam }) =>
@@ -193,6 +459,16 @@ export function MyStudyPlans({ userId }: { userId: string }) {
     retry: false,
   });
   const planRows = plans.data?.pages.flatMap((page) => page.plans) ?? [];
+
+  function selectPlan(planId: string) {
+    if (
+      selectedPlanId !== planId &&
+      dirtyDraftEditing &&
+      !window.confirm("Tienes cambios sin guardar. ¿Quieres salir y descartarlos?")
+    )
+      return;
+    setSelectedPlanId(planId);
+  }
 
   return (
     <section
@@ -240,7 +516,7 @@ export function MyStudyPlans({ userId }: { userId: string }) {
                 key={plan.id}
                 plan={plan}
                 selected={selectedPlanId === plan.id}
-                onSelect={() => setSelectedPlanId(plan.id)}
+                onSelect={() => selectPlan(plan.id)}
               />
             ))}
             {plans.hasNextPage ? (
@@ -278,7 +554,18 @@ export function MyStudyPlans({ userId }: { userId: string }) {
                 retryLabel="Volver a cargar"
               />
             ) : detail.data ? (
-              <PlanDetail detail={detail.data} onBack={() => setSelectedPlanId(null)} />
+              <PlanDetail
+                detail={detail.data}
+                onBack={() => {
+                  setSelectedPlanId(null);
+                  setDirtyDraftEditing(false);
+                }}
+                onDirtyChange={onDirtyChange}
+                onSaved={(updated) => {
+                  queryClient.setQueryData(["study-plan-detail", userId, selectedPlanId], updated);
+                  void queryClient.invalidateQueries({ queryKey: ["study-plans", userId] });
+                }}
+              />
             ) : null
           ) : (
             <PlanningEmpty>
