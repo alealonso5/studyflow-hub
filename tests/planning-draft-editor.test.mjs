@@ -417,6 +417,93 @@ test("single-flight draft update lock coalesces rapid save attempts", async () =
   assert.equal(await first, "updated");
 });
 
+test("accepts a current nonempty draft with its opened revision and reloads confirmed state", async () => {
+  const opened = detail();
+  const confirmed = { ...opened, plan: { ...opened.plan, status: "accepted", revision: 4 } };
+  let command;
+  let confirmationReads = 0;
+  const result = await editor.acceptDraftPlan(opened, {
+    loadCurrent: async () => opened,
+    listPlans: async () => ({ plans: [], next_cursor: null }),
+    accept: async (value) => {
+      command = value;
+      return confirmed;
+    },
+    loadConfirmed: async () => {
+      confirmationReads++;
+      return confirmed;
+    },
+  });
+  assert.deepEqual(command, { plan_id: opened.plan.id, expected_revision: opened.plan.revision });
+  assert.equal(confirmationReads, 1);
+  assert.equal(result.plan.status, "accepted");
+});
+
+test("empty and stale drafts are rejected before acceptance writes", async () => {
+  const opened = detail();
+  let writes = 0;
+  const empty = { ...opened, blocks: [] };
+  await assert.rejects(
+    editor.acceptDraftPlan(empty, { accept: async () => writes++ }),
+    /al menos un bloque/,
+  );
+  await assert.rejects(
+    editor.acceptDraftPlan(opened, {
+      loadCurrent: async () => ({ ...opened, plan: { ...opened.plan, revision: 4 } }),
+      accept: async () => writes++,
+    }),
+    /cambió desde que lo abriste/,
+  );
+  await assert.rejects(
+    editor.acceptDraftPlan(opened, {
+      loadCurrent: async () => ({ ...opened, is_stale: true, current_source_revision: "8" }),
+      accept: async () => writes++,
+    }),
+    /datos académicos cambiaron/,
+  );
+  assert.equal(writes, 0);
+});
+
+test("known accepted date conflicts and owner mismatches fail closed", async () => {
+  const opened = detail();
+  let writes = 0;
+  const acceptedPlan = {
+    ...opened.plan,
+    id: uid(9, 2),
+    status: "accepted",
+    start_date: "2026-11-08",
+    end_date: "2026-11-14",
+  };
+  const listPlans = async () => ({ plans: [acceptedPlan], next_cursor: null });
+  await assert.rejects(
+    editor.acceptDraftPlan(opened, {
+      loadCurrent: async () => opened,
+      listPlans,
+      accept: async () => writes++,
+    }),
+    /coincide con estas fechas/,
+  );
+  await assert.rejects(
+    editor.acceptDraftPlan(opened, {
+      loadCurrent: async () => ({ ...opened, plan: { ...opened.plan, user_id: uid(1, 999) } }),
+      accept: async () => writes++,
+    }),
+    /aislamiento/,
+  );
+  await assert.rejects(
+    editor.acceptDraftPlan(opened, {
+      loadCurrent: async () => opened,
+      listPlans: async () => ({
+        plans: [{ ...acceptedPlan, user_id: uid(1, 999), start_date: "2026-12-01" }],
+        next_cursor: null,
+      }),
+      accept: async () => writes++,
+    }),
+    /aislamiento/,
+  );
+  assert.equal(writes, 0);
+});
+
 test("successful edit submits only retained blocks with the revision that was opened", async () => {
   const opened = detail();
   const blocks = editor.editDraftBlock(

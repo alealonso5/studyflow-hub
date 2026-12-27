@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-let server, ExamsManager, TopicsManager, TasksManager, TaskForm;
+let server, ExamsManager, TopicsManager, TasksManager, TaskForm, PlanDetail;
 const previousUrl = process.env.VITE_SUPABASE_URL;
 const previousKey = process.env.VITE_SUPABASE_ANON_KEY;
 const userId = "10000000-0000-4000-8000-000000000001";
@@ -25,6 +25,7 @@ before(async () => {
   ));
   ({ TasksManager } = await server.ssrLoadModule("/src/features/study-tasks/TasksManager.tsx"));
   ({ TaskForm } = await server.ssrLoadModule("/src/features/study-tasks/TaskForm.tsx"));
+  ({ PlanDetail } = await server.ssrLoadModule("/src/features/planning/preview/MyStudyPlans.tsx"));
 });
 
 after(async () => {
@@ -286,6 +287,53 @@ test("real topic UI displays independent ratings, unknown mastery and boundary m
   assert.match(html, /Dominio:/);
   assert.match(html, /aria-label="Subir tema Primer tema"[^>]*disabled/);
   assert.match(html, /aria-label="Bajar tema Segundo tema"[^>]*disabled/);
+});
+
+test("plan detail offers acceptance only for drafts and hides editing after acceptance", () => {
+  const detail = {
+    plan: {
+      id: "30000000-0000-4000-8000-000000000001",
+      user_id: userId,
+      start_date: "2026-11-02",
+      end_date: "2026-11-08",
+      status: "draft",
+    },
+    blocks: [
+      {
+        id: "40000000-0000-4000-8000-000000000001",
+        task_id: "50000000-0000-4000-8000-000000000001",
+        subject_id: subjectId,
+        block_date: "2026-11-02",
+        position: 1,
+        minutes: 30,
+        task_title: "Repaso",
+        subject_name: "Asignatura de prueba",
+      },
+    ],
+    is_stale: false,
+  };
+  const renderPlan = (planDetail) =>
+    renderToStaticMarkup(
+      createElement(PlanDetail, {
+        detail: planDetail,
+        onBack() {},
+        onSaved() {},
+        async onReload() {
+          return planDetail;
+        },
+        onDirtyChange() {},
+      }),
+    );
+  const draftHtml = renderPlan(detail);
+  assert.match(draftHtml, /Aceptar planificación/);
+  assert.match(draftHtml, /Editar planificación/);
+  const acceptedHtml = renderPlan({
+    ...detail,
+    plan: { ...detail.plan, status: "accepted" },
+  });
+  assert.doesNotMatch(acceptedHtml, /Aceptar planificación/);
+  assert.doesNotMatch(acceptedHtml, /Editar planificación/);
+  assert.match(acceptedHtml, /Aceptado/);
 });
 
 test("both actual managers provide useful empty states and create actions", () => {

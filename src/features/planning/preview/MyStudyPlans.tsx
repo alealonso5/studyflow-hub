@@ -3,6 +3,16 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useBlocker } from "@tanstack/react-router";
 import { CalendarDays, ChevronDown, Loader2, Pencil, RefreshCw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { addCivilDays } from "../../availability/helpers";
@@ -27,6 +37,7 @@ import {
   editableBlocksFromDetail,
   removeDraftBlock,
   loadAcceptedPlanReservations,
+  acceptDraftPlan,
   saveDraftEdits,
   validateDraftBlockEdits,
   type EditableDraftBlock,
@@ -543,19 +554,80 @@ export function PlanDetail({
   detail,
   onBack,
   onSaved,
+  onReload,
   onDirtyChange,
 }: {
   detail: StudyPlanDetail;
   onBack: () => void;
   onSaved: (updated: StudyPlanDetail) => void;
+  onReload: () => Promise<StudyPlanDetail | undefined>;
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [confirmAccept, setConfirmAccept] = useState(false);
+  const [accepting, setAccepting] = useState(false);
+  const [acceptError, setAcceptError] = useState<string | null>(null);
+  const [reloadAfterAcceptError, setReloadAfterAcceptError] = useState(false);
+  const acceptanceLock = useRef(createDraftSaveLock()).current;
   const canEdit =
     detail.plan.status === "draft" &&
     !detail.is_stale &&
     detail.blocks.every((block) => block.task_id !== null && block.subject_id !== null);
+
+  async function acceptPlan() {
+    if (detail.blocks.length === 0) {
+      setConfirmAccept(false);
+      setAcceptError("Añade y guarda al menos un bloque antes de aceptar.");
+      return;
+    }
+    await acceptanceLock.run(async () => {
+      setAccepting(true);
+      setAcceptError(null);
+      setReloadAfterAcceptError(false);
+      setConfirmAccept(false);
+      try {
+        const confirmed = await acceptDraftPlan(detail);
+        onSaved(confirmed);
+        toast.success("Planificación aceptada.");
+      } catch (cause) {
+        const message =
+          cause instanceof PlanningPersistenceError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : "No se pudo aceptar la planificación. Comprueba tu sesión y conexión.";
+        setAcceptError(message);
+        setReloadAfterAcceptError(
+          cause instanceof PlanningPersistenceError && cause.kind === "network",
+        );
+        toast.error(message);
+      } finally {
+        setAccepting(false);
+      }
+    });
+  }
+
+  async function reloadAcceptanceState() {
+    try {
+      const current = await onReload();
+      if (!current) throw new Error("No se pudo recargar la planificación.");
+      setAcceptError(null);
+      setReloadAfterAcceptError(false);
+      if (current.plan.status === "accepted") {
+        onSaved(current);
+        toast.success("La planificación figura como aceptada.");
+      } else {
+        toast.message("La planificación sigue como borrador.");
+      }
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : "No se pudo recargar la planificación.";
+      setAcceptError(message);
+      toast.error(message);
+    }
+  }
+
   if (editing)
     return (
       <DraftPlanEditor
@@ -593,6 +665,22 @@ export function PlanDetail({
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
+          {plan.status === "draft" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="rounded-xl"
+              disabled={accepting || blocks.length === 0}
+              onClick={() => {
+                setAcceptError(null);
+                setConfirmAccept(true);
+              }}
+            >
+              {accepting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+              Aceptar planificación
+            </Button>
+          ) : null}
           {canEdit ? (
             <Button type="button" size="sm" className="rounded-xl" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" aria-hidden />
@@ -612,6 +700,52 @@ export function PlanDetail({
           Cambios guardados y actualizados desde Supabase.
         </p>
       ) : null}
+      {plan.status === "draft" && blocks.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Añade y guarda al menos un bloque para poder aceptar esta planificación.
+        </p>
+      ) : null}
+      {acceptError ? (
+        <div
+          role="alert"
+          className="space-y-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <p>{acceptError}</p>
+          {reloadAfterAcceptError ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void reloadAcceptanceState()}
+            >
+              Recargar plan
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <AlertDialog open={confirmAccept} onOpenChange={setConfirmAccept}>
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Aceptar esta planificación?</AlertDialogTitle>
+            <AlertDialogDescription>
+              El plan quedará confirmado y sus bloques no podrán editarse. Aceptarlo no significa
+              que hayas completado las tareas. Actualmente no es posible cancelar planes aceptados.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={accepting}>Volver</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={accepting}
+              onClick={(event) => {
+                event.preventDefault();
+                void acceptPlan();
+              }}
+            >
+              Aceptar planificación
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
         {days.map((date) => {
           const dayBlocks = blocks
@@ -867,6 +1001,7 @@ export function MyStudyPlans({ userId }: { userId: string }) {
             ) : detail.data ? (
               <PlanDetail
                 detail={detail.data}
+                onReload={async () => (await detail.refetch()).data}
                 onBack={() => {
                   setSelectedPlanId(null);
                   setDirtyDraftEditing(false);

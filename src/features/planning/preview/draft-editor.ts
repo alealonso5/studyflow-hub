@@ -1,5 +1,10 @@
 import { addCivilDays, getEffectiveAvailabilityForDate } from "../../availability/helpers";
-import { getStudyPlan, listStudyPlans, updateStudyPlanDraft } from "../persistence/persistence.api";
+import {
+  acceptStudyPlan,
+  getStudyPlan,
+  listStudyPlans,
+  updateStudyPlanDraft,
+} from "../persistence/persistence.api";
 import type { DraftStudyBlockInput, StudyPlanDetail } from "../persistence/types";
 import { validateWeeklyPlanInput } from "../engine/validation";
 import type { PlanningSubject, PlanningTask, WeeklyPlanInput } from "../engine/types";
@@ -218,6 +223,61 @@ export function draftRevisionError(opened: StudyPlanDetail, current: StudyPlanDe
   if (current.is_stale || current.current_source_revision !== opened.current_source_revision)
     return "Los datos académicos cambiaron. Vuelve a cargar el plan antes de guardar.";
   return null;
+}
+
+export async function acceptDraftPlan(
+  opened: StudyPlanDetail,
+  dependencies: {
+    loadCurrent?: typeof getStudyPlan;
+    listPlans?: typeof listStudyPlans;
+    accept?: typeof acceptStudyPlan;
+    loadConfirmed?: typeof getStudyPlan;
+  } = {},
+) {
+  const loadCurrent = dependencies.loadCurrent ?? getStudyPlan;
+  const listPlans = dependencies.listPlans ?? listStudyPlans;
+  const accept = dependencies.accept ?? acceptStudyPlan;
+  const loadConfirmed = dependencies.loadConfirmed ?? getStudyPlan;
+  if (opened.plan.status !== "draft") throw new Error("Solo se pueden aceptar borradores.");
+  if (opened.blocks.length === 0)
+    throw new Error("Añade y guarda al menos un bloque antes de aceptar.");
+
+  const current = await loadCurrent(opened.plan.id);
+  if (current.plan.id !== opened.plan.id || current.plan.user_id !== opened.plan.user_id)
+    throw new Error("No se pudo comprobar el aislamiento de esta planificación.");
+  const revisionError = draftRevisionError(opened, current);
+  if (revisionError) throw new Error(revisionError);
+
+  let cursor: NonNullable<Parameters<typeof listPlans>[0]>["cursor"];
+  do {
+    const page = await listPlans({ status: "accepted", cursor, limit: 100 });
+    for (const plan of page.plans) {
+      if (plan.user_id !== opened.plan.user_id)
+        throw new Error("No se pudo comprobar el aislamiento de tus planificaciones.");
+      if (
+        plan.id !== opened.plan.id &&
+        plan.start_date <= opened.plan.end_date &&
+        plan.end_date >= opened.plan.start_date
+      )
+        throw new Error("Ya existe una planificación aceptada que coincide con estas fechas.");
+    }
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+
+  const accepted = await accept({
+    plan_id: opened.plan.id,
+    expected_revision: opened.plan.revision,
+  });
+  if (accepted.plan.status !== "accepted")
+    throw new Error(
+      "No se pudo confirmar la aceptación. Recarga el plan para comprobar su estado.",
+    );
+  const confirmed = await loadConfirmed(opened.plan.id);
+  if (confirmed.plan.status !== "accepted")
+    throw new Error(
+      "No se pudo confirmar la aceptación. Recarga el plan para comprobar su estado.",
+    );
+  return confirmed;
 }
 
 export async function saveDraftEdits(
