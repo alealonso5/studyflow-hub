@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { CalendarDays, ChevronDown, Loader2, Pencil, RefreshCw, Save, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
 import { addCivilDays } from "../../availability/helpers";
 import { formatPlanningDate } from "../civil-dates";
 import {
@@ -14,12 +16,19 @@ import type { ListStudyPlansInput, StudyPlanDetail, StudyPlan } from "../persist
 import { PlanningEmpty, PlanningError } from "../components/PlanningFeedback";
 import {
   draftBlocksChanged,
+  createDraftBlockAddLock,
   createDraftSaveLock,
   discardEditableBlocks,
+  addEditableDraftBlock,
+  availableDraftTasks,
+  availableMinutesForDraftTask,
+  draftSourceSubjects,
   editDraftBlock,
   editableBlocksFromDetail,
   removeDraftBlock,
+  loadAcceptedPlanReservations,
   saveDraftEdits,
+  validateDraftBlockEdits,
   type EditableDraftBlock,
 } from "./draft-editor";
 
@@ -44,9 +53,18 @@ function DraftPlanEditor({
   const [blocks, setBlocks] = useState(() => editableBlocksFromDetail(detail));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [addingBlock, setAddingBlock] = useState(false);
   const submitLock = useRef(createDraftSaveLock()).current;
   const dirty = draftBlocksChanged(original, blocks);
   const days = Array.from({ length: 7 }, (_, index) => addCivilDays(detail.plan.start_date, index));
+  const reservations = useQuery({
+    queryKey: ["accepted-plan-reservations", detail.plan.user_id],
+    queryFn: () => loadAcceptedPlanReservations(detail.plan.user_id),
+    enabled: addingBlock || blocks.some((block) => !block.id),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -67,16 +85,24 @@ function DraftPlanEditor({
       setSaving(true);
       setError(null);
       try {
-        const updated = await saveDraftEdits(detail, blocks);
+        const updated = await saveDraftEdits(
+          detail,
+          blocks,
+          undefined,
+          undefined,
+          reservations.data ?? {},
+        );
         onSaved(updated);
+        toast.success("Cambios guardados correctamente.");
       } catch (cause) {
-        setError(
+        const message =
           cause instanceof PlanningPersistenceError
             ? cause.message
             : cause instanceof Error
               ? cause.message
-              : "No se pudieron guardar los cambios. Comprueba tu sesión y conexión.",
-        );
+              : "No se pudieron guardar los cambios. Comprueba tu sesión y conexión.";
+        setError(message);
+        toast.error(message);
       } finally {
         setSaving(false);
       }
@@ -100,19 +126,55 @@ function DraftPlanEditor({
           Los cambios se mantienen aquí hasta que pulses Guardar cambios.
         </p>
       </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="min-h-9 rounded-xl"
+        disabled={saving}
+        onClick={() => setAddingBlock((open) => !open)}
+      >
+        {addingBlock ? "Cerrar formulario" : "+ Añadir bloque"}
+      </Button>
+      {addingBlock ? (
+        reservations.isPending ? (
+          <p role="status" className="rounded-xl bg-muted/30 p-3 text-xs text-muted-foreground">
+            Comprobando las reservas de tus planes aceptados…
+          </p>
+        ) : reservations.isError ? (
+          <PlanningError
+            message="No se pudieron comprobar las reservas de tus planes."
+            onRetry={() => void reservations.refetch()}
+            retryLabel="Volver a comprobar"
+          />
+        ) : (
+          <AddDraftBlockForm
+            detail={detail}
+            blocks={blocks}
+            days={days}
+            acceptedReservations={reservations.data ?? {}}
+            disabled={saving}
+            onCancel={() => setAddingBlock(false)}
+            onAdd={(block) => {
+              setBlocks((current) => addEditableDraftBlock(current, block));
+              setAddingBlock(false);
+            }}
+          />
+        )
+      ) : null}
       <div className="space-y-2">
         {blocks.length ? (
           blocks.map((block) => (
             <EditableBlockRow
-              key={block.id}
+              key={block.key}
               block={block}
               days={days}
               disabled={saving}
               maxMinutes={detail.plan.max_block_minutes}
               onChange={(change) =>
-                setBlocks((current) => editDraftBlock(current, block.id, change))
+                setBlocks((current) => editDraftBlock(current, block.key, change))
               }
-              onRemove={() => setBlocks((current) => removeDraftBlock(current, block.id))}
+              onRemove={() => setBlocks((current) => removeDraftBlock(current, block.key))}
             />
           ))
         ) : (
@@ -223,6 +285,255 @@ function EditableBlockRow({
             onChange={(event) => onChange({ minutes: Number(event.target.value) })}
           />
         </label>
+      </div>
+    </div>
+  );
+}
+
+function AddDraftBlockForm({
+  detail,
+  blocks,
+  days,
+  acceptedReservations,
+  disabled,
+  onCancel,
+  onAdd,
+}: {
+  detail: StudyPlanDetail;
+  blocks: EditableDraftBlock[];
+  days: string[];
+  acceptedReservations: Readonly<Record<string, number>>;
+  disabled: boolean;
+  onCancel: () => void;
+  onAdd: (
+    values: Pick<
+      EditableDraftBlock,
+      "task_id" | "subject_id" | "date" | "minutes" | "task_title" | "subject_name"
+    >,
+  ) => void;
+}) {
+  const subjects = useMemo(() => draftSourceSubjects(detail), [detail]);
+  const [subjectId, setSubjectId] = useState(() => subjects[0]?.id ?? "");
+  const [taskId, setTaskId] = useState("");
+  const [date, setDate] = useState(days[0] ?? "");
+  const [minutesText, setMinutesText] = useState("30");
+  const [taskError, setTaskError] = useState<string | null>(null);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [minutesError, setMinutesError] = useState<string | null>(null);
+  const addLock = useRef(createDraftBlockAddLock()).current;
+  const tasks = useMemo(
+    () => availableDraftTasks(detail, blocks, subjectId, acceptedReservations),
+    [acceptedReservations, blocks, detail, subjectId],
+  );
+  const selectedTask = tasks.find((task) => task.id === taskId);
+  const remaining = selectedTask
+    ? availableMinutesForDraftTask(detail, blocks, selectedTask, acceptedReservations)
+    : 0;
+
+  useEffect(() => {
+    if (!tasks.some((task) => task.id === taskId)) setTaskId(tasks[0]?.id ?? "");
+  }, [taskId, tasks]);
+  useEffect(() => {
+    if (selectedTask)
+      setMinutesText(String(Math.min(30, detail.plan.max_block_minutes, remaining)));
+  }, [detail.plan.max_block_minutes, remaining, selectedTask]);
+
+  useEffect(() => {
+    addLock.release();
+  }, [addLock, blocks]);
+
+  function addBlock() {
+    if (!addLock.acquire()) return;
+    setTaskError(null);
+    setDateError(null);
+    setMinutesError(null);
+    if (!selectedTask) {
+      setTaskError("Elige una tarea pendiente con minutos disponibles.");
+      addLock.release();
+      return;
+    }
+    const minutes = Number(minutesText);
+    if (!Number.isInteger(minutes) || minutes < 1) {
+      setMinutesError("Introduce un número entero de minutos mayor que cero.");
+      addLock.release();
+      return;
+    }
+    if (minutes > remaining) {
+      setMinutesError(`Quedan ${remaining} minutos de esta tarea en el borrador.`);
+      addLock.release();
+      return;
+    }
+    const candidate = {
+      task_id: selectedTask.id,
+      subject_id: selectedTask.subject_id,
+      task_title: selectedTask.title,
+      subject_name:
+        subjects.find((subject) => subject.id === selectedTask.subject_id)?.name ?? "Asignatura",
+      date,
+      minutes,
+    };
+    const localError = validateDraftBlockEdits(
+      detail,
+      [...blocks, { ...candidate, key: "local:check", order: blocks.length + 1 }],
+      acceptedReservations,
+    );
+    if (localError) {
+      if (/día|disponibilidad|fecha límite|examen|siete días/i.test(localError))
+        setDateError(localError);
+      else setMinutesError(localError);
+      addLock.release();
+      return;
+    }
+    finishAdd(candidate);
+  }
+
+  function finishAdd(
+    candidate: Pick<
+      EditableDraftBlock,
+      "task_id" | "subject_id" | "date" | "minutes" | "task_title" | "subject_name"
+    >,
+  ) {
+    onAdd(candidate);
+    toast.success("Bloque añadido. Recuerda guardar los cambios");
+    setMinutesText("30");
+    setTaskError(null);
+    setDateError(null);
+    setMinutesError(null);
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-3">
+      <h4 className="text-sm font-semibold">Nuevo bloque</h4>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1.5 text-xs font-medium">
+          Asignatura
+          <select
+            aria-label="Asignatura del nuevo bloque"
+            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal"
+            value={subjectId}
+            disabled={disabled || subjects.length === 0}
+            onChange={(event) => {
+              setSubjectId(event.target.value);
+              setTaskId("");
+              setTaskError(null);
+            }}
+          >
+            {subjects.map((subject) => (
+              <option key={subject.id} value={subject.id}>
+                {subject.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1.5 text-xs font-medium">
+          Tarea
+          <select
+            aria-label="Tarea del nuevo bloque"
+            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal"
+            value={taskId}
+            disabled={disabled || tasks.length === 0}
+            onChange={(event) => setTaskId(event.target.value)}
+          >
+            {tasks.length ? (
+              tasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.title} ·{" "}
+                  {availableMinutesForDraftTask(detail, blocks, task, acceptedReservations)} min
+                  disponibles
+                </option>
+              ))
+            ) : (
+              <option value="">No hay tareas pendientes disponibles</option>
+            )}
+          </select>
+          {taskError ? (
+            <span role="alert" className="block text-destructive">
+              {taskError}
+            </span>
+          ) : null}
+          {selectedTask ? (
+            <span className="block text-[11px] font-normal text-muted-foreground">
+              Quedan {remaining} min pendientes en este borrador.
+            </span>
+          ) : null}
+        </label>
+        <label className="space-y-1.5 text-xs font-medium">
+          Día
+          <select
+            aria-label="Día del nuevo bloque"
+            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal"
+            value={date}
+            disabled={disabled}
+            onChange={(event) => setDate(event.target.value)}
+          >
+            {days.map((day) => (
+              <option key={day} value={day}>
+                {new Intl.DateTimeFormat("es", { weekday: "long", timeZone: "UTC" }).format(
+                  new Date(`${day}T00:00:00Z`),
+                )}{" "}
+                · {formatPlanningDate(day)}
+              </option>
+            ))}
+          </select>
+          {dateError ? (
+            <span role="alert" className="block text-destructive">
+              {dateError}
+            </span>
+          ) : null}
+        </label>
+        <label className="space-y-1.5 text-xs font-medium">
+          Duración en minutos
+          <input
+            aria-label="Duración del nuevo bloque en minutos"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={Math.min(
+              detail.plan.max_block_minutes,
+              remaining || detail.plan.max_block_minutes,
+            )}
+            step={1}
+            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal tabular-nums"
+            value={minutesText}
+            disabled={disabled || !selectedTask}
+            onChange={(event) => setMinutesText(event.target.value)}
+          />
+          {minutesError ? (
+            <span role="alert" className="block text-destructive">
+              {minutesError}
+            </span>
+          ) : null}
+        </label>
+      </div>
+      {tasks.length ? (
+        <p className="text-[11px] text-muted-foreground">
+          Se descuentan las reservas aceptadas; el servidor las vuelve a comprobar al guardar.
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Añade o libera minutos pendientes en una tarea para poder crear otro bloque.
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="rounded-lg"
+          disabled={disabled}
+          onClick={onCancel}
+        >
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="rounded-lg"
+          disabled={disabled || !selectedTask}
+          onClick={addBlock}
+        >
+          Añadir
+        </Button>
       </div>
     </div>
   );
@@ -574,6 +885,7 @@ export function MyStudyPlans({ userId }: { userId: string }) {
           )}
         </div>
       )}
+      <Toaster />
     </section>
   );
 }

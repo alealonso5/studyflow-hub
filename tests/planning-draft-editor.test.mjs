@@ -1,6 +1,7 @@
 import "./support/planner-api-loader.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setSupabaseTestClient } from "./support/supabase-client.stub.mjs";
 import { exam, input, subject, task, uid, userId } from "./support/planning-engine-fixtures.mjs";
 const editor = await import("../src/features/planning/preview/draft-editor.ts");
 
@@ -60,7 +61,7 @@ function detail(patch = {}) {
 test("moving a block to another valid day keeps its durable ID and day order", () => {
   const saved = detail();
   const blocks = editor.editableBlocksFromDetail(saved);
-  const moved = editor.editDraftBlock(blocks, saved.blocks[0].id, { date: "2026-11-03" });
+  const moved = editor.editDraftBlock(blocks, blocks[0].key, { date: "2026-11-03" });
   assert.equal(moved[0].date, "2026-11-03");
   assert.equal(moved[0].id, saved.blocks[0].id);
   assert.equal(moved[0].order, 1);
@@ -71,7 +72,7 @@ test("editing block duration preserves all durable identity and sends the exact 
   const saved = detail();
   const changed = editor.editDraftBlock(
     editor.editableBlocksFromDetail(saved),
-    saved.blocks[0].id,
+    editor.editableBlocksFromDetail(saved)[0].key,
     {
       minutes: 55,
     },
@@ -89,10 +90,206 @@ test("editing block duration preserves all durable identity and sends the exact 
   assert.equal(editor.validateDraftBlockEdits(saved, changed), null);
 });
 
+test("new blocks use local React keys and omit an ID from persistence input", () => {
+  const saved = detail();
+  const taskRow = saved.plan.source_snapshot.tasks[0];
+  const subjectRow = saved.plan.source_snapshot.subjects[0];
+  const blocks = editor.addEditableDraftBlock(editor.editableBlocksFromDetail(saved), {
+    task_id: taskRow.id,
+    subject_id: subjectRow.id,
+    task_title: taskRow.title,
+    subject_name: subjectRow.name,
+    date: "2026-11-03",
+    minutes: 30,
+  });
+  assert.match(blocks[1].key, /^local:/);
+  assert.equal(blocks[1].id, undefined);
+  assert.equal(Object.hasOwn(editor.updateInputsFromEditableBlocks(blocks)[1], "id"), false);
+  assert.equal(editor.validateDraftBlockEdits(saved, blocks), null);
+});
+
+test("identical task, date and duration blocks are allowed when the other limits pass", () => {
+  const saved = detail();
+  const original = editor.editableBlocksFromDetail(saved);
+  const first = original[0];
+  const duplicate = editor.addEditableDraftBlock(original, {
+    task_id: first.task_id,
+    subject_id: first.subject_id,
+    task_title: first.task_title,
+    subject_name: first.subject_name,
+    date: first.date,
+    minutes: first.minutes,
+  });
+  assert.equal(duplicate.length, 2);
+  assert.equal(duplicate[1].task_id, duplicate[0].task_id);
+  assert.equal(duplicate[1].date, duplicate[0].date);
+  assert.equal(duplicate[1].minutes, duplicate[0].minutes);
+  assert.equal(editor.validateDraftBlockEdits(saved, duplicate), null);
+});
+
+test("manual add lock rejects a second synchronous activation and can be released", () => {
+  const lock = editor.createDraftBlockAddLock();
+  assert.equal(lock.acquire(), true);
+  assert.equal(lock.acquire(), false);
+  lock.release();
+  assert.equal(lock.acquire(), true);
+});
+
+test("subject selection offers only owned pending tasks with draft minutes remaining", () => {
+  const saved = detail();
+  const sourceSubject = saved.plan.source_snapshot.subjects[0];
+  const sourceTask = saved.plan.source_snapshot.tasks[0];
+  const original = editor.editableBlocksFromDetail(saved);
+  assert.deepEqual(
+    editor.draftSourceSubjects(saved).map((row) => row.id),
+    [sourceSubject.id],
+  );
+  assert.deepEqual(
+    editor.availableDraftTasks(saved, original, sourceSubject.id).map((row) => row.id),
+    [sourceTask.id],
+  );
+  assert.equal(editor.availableMinutesForDraftTask(saved, original, sourceTask), 60);
+  assert.equal(
+    editor.availableMinutesForDraftTask(saved, original, sourceTask, { [sourceTask.id]: 30 }),
+    30,
+  );
+  assert.deepEqual(
+    editor.availableDraftTasks(saved, original, sourceSubject.id, { [sourceTask.id]: 60 }),
+    [],
+  );
+  assert.deepEqual(editor.availableDraftTasks(saved, original, uid(2, 99)), []);
+  assert.deepEqual(
+    editor.availableDraftTasks(
+      { ...saved, plan: { ...saved.plan, status: "accepted" } },
+      original,
+      sourceSubject.id,
+    ),
+    [],
+  );
+});
+
+test("accepted reservations are subtracted before adding or saving blocks", () => {
+  const saved = detail();
+  const taskRow = saved.plan.source_snapshot.tasks[0];
+  assert.match(
+    editor.validateDraftBlockEdits(saved, editor.editableBlocksFromDetail(saved), {
+      [taskRow.id]: 75,
+    }),
+    /30 minutos pendientes disponibles tras las reservas aceptadas/,
+  );
+});
+
+test("multiple local blocks for one task are allowed only up to the remaining task minutes", () => {
+  const saved = detail();
+  const taskRow = saved.plan.source_snapshot.tasks[0];
+  const subjectRow = saved.plan.source_snapshot.subjects[0];
+  const first = editor.addEditableDraftBlock(editor.editableBlocksFromDetail(saved), {
+    task_id: taskRow.id,
+    subject_id: subjectRow.id,
+    task_title: taskRow.title,
+    subject_name: subjectRow.name,
+    date: "2026-11-03",
+    minutes: 30,
+  });
+  const second = editor.addEditableDraftBlock(first, {
+    task_id: taskRow.id,
+    subject_id: subjectRow.id,
+    task_title: taskRow.title,
+    subject_name: subjectRow.name,
+    date: "2026-11-04",
+    minutes: 30,
+  });
+  assert.equal(second.filter((block) => block.task_id === taskRow.id).length, 3);
+  assert.equal(editor.validateDraftBlockEdits(saved, second), null);
+  const tooMuch = editor.addEditableDraftBlock(second, {
+    task_id: taskRow.id,
+    subject_id: subjectRow.id,
+    task_title: taskRow.title,
+    subject_name: subjectRow.name,
+    date: "2026-11-05",
+    minutes: 1,
+  });
+  assert.match(editor.validateDraftBlockEdits(saved, tooMuch), /minutos pendientes/);
+});
+
+test("a new block cannot make a day exceed its configured capacity", () => {
+  const saved = detail();
+  const taskRow = saved.plan.source_snapshot.tasks[0];
+  const subjectRow = saved.plan.source_snapshot.subjects[0];
+  let blocks = editor.editableBlocksFromDetail(saved);
+  for (let index = 0; index < 3; index++)
+    blocks = editor.addEditableDraftBlock(blocks, {
+      task_id: taskRow.id,
+      subject_id: subjectRow.id,
+      task_title: taskRow.title,
+      subject_name: subjectRow.name,
+      date: "2026-11-02",
+      minutes: 30,
+    });
+  assert.match(editor.validateDraftBlockEdits(saved, blocks), /superan los 120 disponibles/);
+});
+
+test("local task choices fail closed when source data belongs to another account", () => {
+  const saved = detail();
+  const foreign = {
+    ...saved,
+    plan: { ...saved.plan, user_id: uid(20, 2) },
+  };
+  assert.deepEqual(editor.draftSourceSubjects(foreign), []);
+  assert.deepEqual(
+    editor.availableDraftTasks(foreign, [], saved.plan.source_snapshot.subjects[0].id),
+    [],
+  );
+});
+
+test("accepted reservations are loaded across pages and scoped to the signed-in user", async () => {
+  const first = detail({
+    plan: { id: uid(9, 10), status: "accepted" },
+  });
+  const second = detail({ plan: { id: uid(9, 11), status: "accepted" } });
+  const details = [first, second].map((row, index) => ({
+    ...row,
+    blocks: row.blocks.map((block) => ({
+      ...block,
+      id: uid(8, 100 + index),
+      plan_id: row.plan.id,
+      minutes: 30,
+    })),
+  }));
+  const summary = (row) => {
+    const { source_snapshot: _source, ...plan } = row.plan;
+    return { ...plan, is_stale: false };
+  };
+  let listCalls = 0;
+  setSupabaseTestClient({
+    async rpc(name, args) {
+      if (name === "list_study_plans") {
+        listCalls++;
+        return {
+          data:
+            args.p_before_id === null
+              ? {
+                  plans: [summary(details[0])],
+                  next_cursor: { created_at: "2026-11-01T10:00:00Z", id: details[0].plan.id },
+                }
+              : { plans: [summary(details[1])], next_cursor: null },
+          error: null,
+        };
+      }
+      if (name === "get_study_plan")
+        return { data: details.find((row) => row.plan.id === args.p_plan_id) ?? null, error: null };
+      throw new Error("Unexpected RPC");
+    },
+  });
+  const reservations = await editor.loadAcceptedPlanReservations(userId);
+  assert.equal(listCalls, 2);
+  assert.equal(reservations[details[0].blocks[0].task_id], 60);
+});
+
 test("removing a block keeps the edit local and discard restores the opened version", () => {
   const saved = detail();
   const original = editor.editableBlocksFromDetail(saved);
-  const changed = editor.removeDraftBlock(original, original[0].id);
+  const changed = editor.removeDraftBlock(original, original[0].key);
   assert.equal(changed.length, 0);
   assert.equal(editor.draftBlocksChanged(original, changed), true);
   const discarded = editor.discardEditableBlocks(original);
@@ -103,7 +300,7 @@ test("removing a block keeps the edit local and discard restores the opened vers
 test("day validation distinguishes unavailable capacity from an explicit zero", () => {
   const saved = detail();
   const original = editor.editableBlocksFromDetail(saved);
-  const moved = editor.editDraftBlock(original, original[0].id, { date: "2026-11-03" });
+  const moved = editor.editDraftBlock(original, original[0].key, { date: "2026-11-03" });
   const unknown = {
     ...saved,
     plan: {
@@ -158,7 +355,7 @@ test("daily capacity rejects a moved block that exceeds the target day", () => {
     ],
   };
   const blocks = editor.editableBlocksFromDetail(crowded);
-  const moved = editor.editDraftBlock(blocks, crowded.blocks[0].id, { date: "2026-11-03" });
+  const moved = editor.editDraftBlock(blocks, blocks[0].key, { date: "2026-11-03" });
   assert.match(editor.validateDraftBlockEdits(crowded, moved), /superan los 120 disponibles/);
 });
 
@@ -167,7 +364,7 @@ test("deadline and exam rules reject incompatible block days", () => {
   deadlineDetail.plan.source_snapshot.tasks[0].deadline = "2026-11-02";
   const deadlineMove = editor.editDraftBlock(
     editor.editableBlocksFromDetail(deadlineDetail),
-    deadlineDetail.blocks[0].id,
+    editor.editableBlocksFromDetail(deadlineDetail)[0].key,
     { date: "2026-11-03" },
   );
   assert.match(editor.validateDraftBlockEdits(deadlineDetail, deadlineMove), /fecha límite/);
@@ -178,7 +375,7 @@ test("deadline and exam rules reject incompatible block days", () => {
   examDetail.plan.source_snapshot.tasks[0].exam_id = examRow.id;
   const examMove = editor.editDraftBlock(
     editor.editableBlocksFromDetail(examDetail),
-    examDetail.blocks[0].id,
+    editor.editableBlocksFromDetail(examDetail)[0].key,
     { date: "2026-11-03" },
   );
   assert.match(editor.validateDraftBlockEdits(examDetail, examMove), /antes del día del examen/);
@@ -224,7 +421,7 @@ test("successful edit submits only retained blocks with the revision that was op
   const opened = detail();
   const blocks = editor.editDraftBlock(
     editor.editableBlocksFromDetail(opened),
-    opened.blocks[0].id,
+    editor.editableBlocksFromDetail(opened)[0].key,
     { date: "2026-11-03", minutes: 50 },
   );
   let command;
@@ -249,11 +446,35 @@ test("successful edit submits only retained blocks with the revision that was op
   assert.equal(updated.plan.revision, 4);
 });
 
+test("successful save omits local keys so Supabase assigns new block identifiers", async () => {
+  const opened = detail();
+  const taskRow = opened.plan.source_snapshot.tasks[0];
+  const subjectRow = opened.plan.source_snapshot.subjects[0];
+  const blocks = editor.addEditableDraftBlock(editor.editableBlocksFromDetail(opened), {
+    task_id: taskRow.id,
+    subject_id: subjectRow.id,
+    task_title: taskRow.title,
+    subject_name: subjectRow.name,
+    date: "2026-11-03",
+    minutes: 30,
+  });
+  let command;
+  await editor.saveDraftEdits(
+    opened,
+    blocks,
+    async () => opened,
+    async (value) => ((command = value), opened),
+  );
+  assert.equal(command.blocks.length, 2);
+  assert.equal(command.blocks[0].id, opened.blocks[0].id);
+  assert.equal(Object.hasOwn(command.blocks[1], "id"), false);
+});
+
 test("save preflight detects stale source or concurrent revisions before writing", async () => {
   const opened = detail();
   const blocks = editor.editDraftBlock(
     editor.editableBlocksFromDetail(opened),
-    opened.blocks[0].id,
+    editor.editableBlocksFromDetail(opened)[0].key,
     { minutes: 50 },
   );
   let writes = 0;

@@ -1,11 +1,14 @@
 import { addCivilDays, getEffectiveAvailabilityForDate } from "../../availability/helpers";
-import { getStudyPlan, updateStudyPlanDraft } from "../persistence/persistence.api";
+import { getStudyPlan, listStudyPlans, updateStudyPlanDraft } from "../persistence/persistence.api";
 import type { DraftStudyBlockInput, StudyPlanDetail } from "../persistence/types";
 import { validateWeeklyPlanInput } from "../engine/validation";
-import type { WeeklyPlanInput } from "../engine/types";
+import type { PlanningSubject, PlanningTask, WeeklyPlanInput } from "../engine/types";
+
+let localBlockSequence = 0;
 
 export type EditableDraftBlock = {
-  id: string;
+  key: string;
+  id?: string;
   task_id: string;
   subject_id: string;
   date: string;
@@ -20,6 +23,7 @@ export function editableBlocksFromDetail(detail: StudyPlanDetail): EditableDraft
     if (!block.task_id || !block.subject_id)
       throw new Error("Este borrador tiene referencias que ya no están disponibles.");
     return {
+      key: `saved:${block.id}`,
       id: block.id,
       task_id: block.task_id,
       subject_id: block.subject_id,
@@ -51,16 +55,41 @@ export function normalizeEditableBlockOrders(blocks: EditableDraftBlock[]) {
 
 export function editDraftBlock(
   blocks: EditableDraftBlock[],
-  id: string,
+  key: string,
   change: Partial<Pick<EditableDraftBlock, "date" | "minutes">>,
 ) {
   return normalizeEditableBlockOrders(
-    blocks.map((block) => (block.id === id ? { ...block, ...change } : block)),
+    blocks.map((block) => (block.key === key ? { ...block, ...change } : block)),
   );
 }
 
-export function removeDraftBlock(blocks: EditableDraftBlock[], id: string) {
-  return normalizeEditableBlockOrders(blocks.filter((block) => block.id !== id));
+export function addEditableDraftBlock(
+  blocks: EditableDraftBlock[],
+  values: Pick<
+    EditableDraftBlock,
+    "task_id" | "subject_id" | "date" | "minutes" | "task_title" | "subject_name"
+  >,
+) {
+  const key = `local:${++localBlockSequence}`;
+  return normalizeEditableBlockOrders([...blocks, { ...values, key, order: blocks.length + 1 }]);
+}
+
+export function createDraftBlockAddLock() {
+  let locked = false;
+  return {
+    acquire() {
+      if (locked) return false;
+      locked = true;
+      return true;
+    },
+    release() {
+      locked = false;
+    },
+  };
+}
+
+export function removeDraftBlock(blocks: EditableDraftBlock[], key: string) {
+  return normalizeEditableBlockOrders(blocks.filter((block) => block.key !== key));
 }
 
 export function discardEditableBlocks(original: EditableDraftBlock[]) {
@@ -84,9 +113,9 @@ export function createDraftSaveLock() {
 
 export function draftBlocksChanged(original: EditableDraftBlock[], current: EditableDraftBlock[]) {
   if (original.length !== current.length) return true;
-  const saved = new Map(original.map((block) => [block.id, block]));
+  const saved = new Map(original.map((block) => [block.key, block]));
   return current.some((block) => {
-    const before = saved.get(block.id);
+    const before = saved.get(block.key);
     return (
       !before ||
       before.date !== block.date ||
@@ -101,7 +130,7 @@ export function updateInputsFromEditableBlocks(
 ): DraftStudyBlockInput[] {
   return normalizeEditableBlockOrders(blocks).map(
     ({ id, task_id, subject_id, date, order, minutes }) => ({
-      id,
+      ...(id ? { id } : {}),
       task_id,
       subject_id,
       date,
@@ -109,6 +138,77 @@ export function updateInputsFromEditableBlocks(
       minutes,
     }),
   );
+}
+
+function validSourceForDraft(detail: StudyPlanDetail) {
+  try {
+    const source = validateWeeklyPlanInput(
+      detail.plan.source_snapshot as unknown as WeeklyPlanInput,
+    );
+    return source.user_id === detail.plan.user_id ? source : null;
+  } catch {
+    return null;
+  }
+}
+
+export function availableMinutesForDraftTask(
+  detail: StudyPlanDetail,
+  blocks: EditableDraftBlock[],
+  task: PlanningTask,
+  acceptedReservations: Readonly<Record<string, number>> = {},
+) {
+  const source = validSourceForDraft(detail);
+  if (!source || task.user_id !== detail.plan.user_id) return 0;
+  const remaining = Math.max(0, task.estimated_minutes - task.completed_minutes);
+  const usedInDraft = blocks
+    .filter((block) => block.task_id === task.id)
+    .reduce((sum, block) => sum + block.minutes, 0);
+  return Math.max(0, remaining - usedInDraft - (acceptedReservations[task.id] ?? 0));
+}
+
+export function availableDraftTasks(
+  detail: StudyPlanDetail,
+  blocks: EditableDraftBlock[],
+  subjectId: string,
+  acceptedReservations: Readonly<Record<string, number>> = {},
+) {
+  if (detail.plan.status !== "draft" || detail.is_stale) return [];
+  const source = validSourceForDraft(detail);
+  if (!source || source.user_id !== detail.plan.user_id) return [];
+  return source.tasks.filter(
+    (task) =>
+      task.user_id === detail.plan.user_id &&
+      task.subject_id === subjectId &&
+      (task.status === "pending" || task.status === "in_progress") &&
+      availableMinutesForDraftTask(detail, blocks, task, acceptedReservations) > 0,
+  );
+}
+
+export async function loadAcceptedPlanReservations(userId: string) {
+  let cursor: import("../persistence/types").ListStudyPlansInput["cursor"];
+  const accepted: { id: string }[] = [];
+  do {
+    const page = await listStudyPlans({ status: "accepted", cursor, limit: 100 });
+    accepted.push(...page.plans.map(({ id }) => ({ id })));
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+
+  const details = await Promise.all(accepted.map(({ id }) => getStudyPlan(id)));
+  const reserved: Record<string, number> = {};
+  for (const detail of details) {
+    if (detail.plan.user_id !== userId)
+      throw new Error("No se pudieron comprobar las reservas de tu cuenta.");
+    for (const block of detail.blocks)
+      if (block.task_id) reserved[block.task_id] = (reserved[block.task_id] ?? 0) + block.minutes;
+  }
+  return reserved;
+}
+
+export function draftSourceSubjects(detail: StudyPlanDetail): PlanningSubject[] {
+  if (detail.plan.status !== "draft" || detail.is_stale) return [];
+  const source = validSourceForDraft(detail);
+  if (!source || source.user_id !== detail.plan.user_id) return [];
+  return source.subjects.filter((subject) => subject.user_id === detail.plan.user_id);
 }
 
 export function draftRevisionError(opened: StudyPlanDetail, current: StudyPlanDetail) {
@@ -125,8 +225,9 @@ export async function saveDraftEdits(
   blocks: EditableDraftBlock[],
   loadCurrent = getStudyPlan,
   updateDraft = updateStudyPlanDraft,
+  acceptedReservations: Readonly<Record<string, number>> = {},
 ) {
-  const validationError = validateDraftBlockEdits(opened, blocks);
+  const validationError = validateDraftBlockEdits(opened, blocks, acceptedReservations);
   if (validationError) throw new Error(validationError);
   const current = await loadCurrent(opened.plan.id);
   const revisionError = draftRevisionError(opened, current);
@@ -138,14 +239,16 @@ export async function saveDraftEdits(
   });
 }
 
-export function validateDraftBlockEdits(detail: StudyPlanDetail, blocks: EditableDraftBlock[]) {
+export function validateDraftBlockEdits(
+  detail: StudyPlanDetail,
+  blocks: EditableDraftBlock[],
+  acceptedReservations: Readonly<Record<string, number>> = {},
+) {
   if (detail.plan.status !== "draft") return "Solo se pueden editar borradores.";
   if (detail.is_stale)
     return "Los datos de estudio cambiaron. Vuelve a cargar el plan antes de editarlo.";
-  let source: ReturnType<typeof validateWeeklyPlanInput>;
-  try {
-    source = validateWeeklyPlanInput(detail.plan.source_snapshot as unknown as WeeklyPlanInput);
-  } catch {
+  const source = validSourceForDraft(detail);
+  if (!source) {
     return "No se pudo comprobar el origen académico del plan. Vuelve a cargarlo.";
   }
 
@@ -167,7 +270,13 @@ export function validateDraftBlockEdits(detail: StudyPlanDetail, blocks: Editabl
     )
       return `Cada bloque debe tener entre 1 y ${detail.plan.max_block_minutes} minutos.`;
     const task = tasks.get(block.task_id);
-    if (!task || task.subject_id !== block.subject_id || !subjects.has(block.subject_id))
+    if (
+      !task ||
+      task.user_id !== detail.plan.user_id ||
+      task.subject_id !== block.subject_id ||
+      !subjects.has(block.subject_id) ||
+      subjects.get(block.subject_id)?.user_id !== detail.plan.user_id
+    )
       return "Un bloque ya no corresponde a una tarea y asignatura disponibles.";
     if (task.deadline && block.date > task.deadline)
       return `«${task.title}» no puede programarse después de su fecha límite.`;
@@ -192,11 +301,14 @@ export function validateDraftBlockEdits(detail: StudyPlanDetail, blocks: Editabl
 
   for (const [taskId, minutes] of taskTotals) {
     const task = tasks.get(taskId)!;
-    const remaining = Math.max(0, task.estimated_minutes - task.completed_minutes);
+    const remaining = Math.max(
+      0,
+      task.estimated_minutes - task.completed_minutes - (acceptedReservations[taskId] ?? 0),
+    );
     if (task.status !== "pending" && task.status !== "in_progress")
       return `«${task.title}» ya no tiene trabajo pendiente.`;
     if (minutes > remaining)
-      return `Los bloques de «${task.title}» superan sus ${remaining} minutos pendientes.`;
+      return `Los bloques de «${task.title}» superan sus ${remaining} minutos pendientes disponibles tras las reservas aceptadas.`;
   }
   return null;
 }
