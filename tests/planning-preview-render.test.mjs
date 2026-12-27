@@ -11,6 +11,7 @@ import {
   previewUserB,
 } from "./support/planning-preview-fixtures.mjs";
 let server, PlanProposalView, PlanDayCard, PlanningPreview, generatePreview, AuthContext;
+let PlanDetail, PlanListItem, PlansListState;
 const original = [process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY];
 before(async () => {
   process.env.VITE_SUPABASE_URL = "";
@@ -36,6 +37,9 @@ before(async () => {
   ({ PlanDayCard } = await server.ssrLoadModule("/src/features/planning/preview/PlanDayCard.tsx"));
   ({ PlanningPreview } = await server.ssrLoadModule(
     "/src/features/planning/preview/PlanningPreview.tsx",
+  ));
+  ({ PlanDetail, PlanListItem, PlansListState } = await server.ssrLoadModule(
+    "/src/features/planning/preview/MyStudyPlans.tsx",
   ));
   ({ generatePreview } = await server.ssrLoadModule(
     "/src/features/planning/preview/preview-data.ts",
@@ -159,7 +163,8 @@ test("weekly summary displays engine totals and coverage, never completed study 
   assert.match(plain, /78% de cobertura/);
   assert.match(html, /aria-valuenow="78"/);
   assert.match(html, /Planificado, no estudiado/);
-  assert.match(html, /Propuesta temporal · No guardada/);
+  assert.match(html, /Propuesta · Borrador sin guardar/);
+  assert.match(html, /Guardar borrador/);
   assert.doesNotMatch(html, />Aceptar|>Aprobar|>Editar bloque|>Completar/);
 });
 
@@ -316,4 +321,109 @@ test("a completed workload and a zero-capacity week remain distinct without inve
   assert.match(html, /No hay minutos disponibles/);
   assert.equal((html.match(/Sin estudio<span/g) || []).length, 7);
   assert.doesNotMatch(html, /data-planning-block="true"/);
+});
+
+test("saved plan items distinguish drafts and accepted plans and show their date ranges", () => {
+  const draft = render(PlanListItem, {
+    plan: {
+      id: "80000000-0000-4000-8000-000000000001",
+      start_date: "2026-11-02",
+      end_date: "2026-11-08",
+      status: "draft",
+    },
+    selected: false,
+    onSelect() {},
+  });
+  const accepted = render(PlanListItem, {
+    plan: {
+      id: "80000000-0000-4000-8000-000000000002",
+      start_date: "2026-11-09",
+      end_date: "2026-11-15",
+      status: "accepted",
+    },
+    selected: true,
+    onSelect() {},
+  });
+  assert.match(draft, />Borrador</);
+  assert.match(accepted, />Aceptado</);
+  assert.match(draft, /2 nov 2026/);
+  assert.match(accepted, /15 nov 2026/);
+  assert.doesNotMatch(draft + accepted, /80000000-0000-4000-8000/);
+});
+
+test("saved plan detail preserves seven days, exact block labels and minutes without UUIDs", () => {
+  const planId = "80000000-0000-4000-8000-000000000003";
+  const firstBlockId = "80000000-0000-4000-8000-000000000004";
+  const detail = {
+    plan: {
+      id: planId,
+      user_id: previewUserA,
+      start_date: "2026-11-02",
+      end_date: "2026-11-08",
+      engine_version: "weekly-v1",
+      status: "draft",
+      revision: 1,
+      source_revision: "7",
+      source_snapshot: {},
+      max_block_minutes: 60,
+      policy: { max_block_minutes: 60, deadline_inclusive: true, exam_day_excluded: true },
+      created_at: "2026-11-01T10:00:00Z",
+      updated_at: "2026-11-01T10:00:00Z",
+      accepted_at: null,
+    },
+    blocks: [
+      {
+        id: firstBlockId,
+        plan_id: planId,
+        user_id: previewUserA,
+        task_id: null,
+        subject_id: null,
+        block_date: "2026-11-02",
+        position: 1,
+        minutes: 45,
+        task_title: "Repasar matrices",
+        subject_name: "Álgebra",
+        subject_color: "#2563eb",
+        origin: "proposed",
+        priority_score: 80,
+        selection_reason: "priority",
+        explanation: [],
+        created_at: "2026-11-01T10:00:00Z",
+        updated_at: "2026-11-01T10:00:00Z",
+      },
+    ],
+    current_source_revision: "7",
+    is_stale: false,
+  };
+  const html = render(PlanDetail, { detail, onBack() {} });
+  assert.equal((html.match(/<article /g) ?? []).length, 7);
+  assert.match(html, /Repasar matrices/);
+  assert.match(html, /Álgebra/);
+  assert.match(html, /45 min/);
+  assert.doesNotMatch(html, /80000000-0000-4000-8000/);
+});
+
+test("saved plan list shows loading, empty and recoverable error states", () => {
+  const loading = render(PlansListState, {
+    loading: true,
+    error: null,
+    empty: false,
+    onRetry() {},
+  });
+  const empty = render(PlansListState, {
+    loading: false,
+    error: null,
+    empty: true,
+    onRetry() {},
+  });
+  const failed = render(PlansListState, {
+    loading: false,
+    error: new Error("No se pudo conectar."),
+    empty: false,
+    onRetry() {},
+  });
+  assert.match(loading, /Cargando tus planes/);
+  assert.match(empty, /Todavía no has guardado ningún plan/);
+  assert.match(failed, /No se pudo conectar/);
+  assert.match(failed, /Volver a cargar/);
 });

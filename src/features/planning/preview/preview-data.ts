@@ -11,6 +11,12 @@ import {
 } from "../../availability/availability.api";
 import { addCivilDays } from "../../availability/helpers";
 import { generateWeeklyPlan, type WeeklyPlanInput, type WeeklyPlanProposal } from "../engine/index";
+import {
+  draftInputFromProposal,
+  getPlanningSourceSnapshot,
+  saveStudyPlanDraft,
+} from "../persistence/persistence.api";
+import type { PlanningSourceSnapshot } from "../persistence/types";
 import type { Subject } from "../../subjects/types";
 import type { Exam } from "../../exams/types";
 import type { SubjectTopic } from "../../subject-topics/types";
@@ -33,6 +39,81 @@ export type PlanningSnapshot = {
 
 // Agrupa los datos utilizados (snapshot) y el plan generado por el algoritmo.
 export type GeneratedPlanningPreview = { snapshot: PlanningSnapshot; proposal: WeeklyPlanProposal };
+export type GeneratedPersistablePreview = GeneratedPlanningPreview & {
+  source: PlanningSourceSnapshot;
+};
+
+export class StalePlanningProposalError extends Error {
+  constructor() {
+    super("Los datos de estudio han cambiado. Genera otra propuesta antes de guardarla.");
+    this.name = "StalePlanningProposalError";
+  }
+}
+
+/** Coalesce rapid repeated clicks into the one in-flight write. */
+export function createSingleFlight<T, R>(operation: (value: T) => Promise<R>) {
+  let pending: Promise<R> | null = null;
+  return (value: T) => {
+    if (pending) return pending;
+    pending = operation(value).finally(() => {
+      pending = null;
+    });
+    return pending;
+  };
+}
+
+function displaySnapshot(source: PlanningSourceSnapshot): PlanningSnapshot {
+  const input = source.input;
+  return {
+    userId: input.user_id,
+    startDate: input.start_date,
+    endDate: addCivilDays(input.start_date, 6),
+    subjects: input.subjects as PlanningSnapshot["subjects"],
+    exams: input.exams as PlanningSnapshot["exams"],
+    topics: input.topics as PlanningSnapshot["topics"],
+    tasks: input.tasks as PlanningSnapshot["tasks"],
+    weekly: input.weekly_availability as PlanningSnapshot["weekly"],
+    overrides: input.availability_overrides as PlanningSnapshot["overrides"],
+  };
+}
+
+/** Generate from the exact authorized input and revision returned together by the persistence RPC. */
+export function generatePersistablePreview(
+  source: PlanningSourceSnapshot,
+): GeneratedPersistablePreview {
+  const input = structuredClone(source.input);
+  return {
+    source: structuredClone(source),
+    snapshot: displaySnapshot(source),
+    proposal: generateWeeklyPlan(input),
+  };
+}
+
+/** Re-read the authoritative revision before saving; the RPC also guards against races. */
+export async function saveGeneratedPreview(
+  preview: GeneratedPersistablePreview,
+  userId: string,
+  readSource = getPlanningSourceSnapshot,
+  save = saveStudyPlanDraft,
+) {
+  if (preview.source.input.user_id !== userId) throw new StalePlanningProposalError();
+  const current = await readSource(preview.proposal.start_date);
+  if (
+    current.input.user_id !== userId ||
+    current.source_revision !== preview.source.source_revision
+  )
+    throw new StalePlanningProposalError();
+  return save(draftInputFromProposal(preview.source, preview.proposal));
+}
+
+export async function requestPersistablePlanningPreview(
+  userId: string,
+  startDate: string,
+): Promise<GeneratedPersistablePreview> {
+  const source = await getPlanningSourceSnapshot(startDate);
+  if (source.input.user_id !== userId) throw new StalePlanningProposalError();
+  return generatePersistablePreview(source);
+}
 
 // Crea un error personalizado cuando falla la lectura de algún dato de Supabase.
 export class PlanningReadError extends Error {

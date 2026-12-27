@@ -1,11 +1,11 @@
-import { ArrowDownRight, CalendarDays, RefreshCw } from "lucide-react";
+import { ArrowDownRight, CalendarDays, Check, Loader2, RefreshCw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatPlanningDate } from "../civil-dates";
 import { PlanDayCard } from "./PlanDayCard";
 import { PlanSummary } from "./PlanSummary";
 import { PlanReview, UnplannedWork } from "./PlanReview";
 import { groupPlanningWarnings } from "./presentation";
-import type { GeneratedPlanningPreview } from "./preview-data";
+import type { GeneratedPersistablePreview } from "./preview-data";
 
 export function PlanProposalView({
   preview,
@@ -13,12 +13,20 @@ export function PlanProposalView({
   busy,
   onRegenerate,
   onConfigureAvailability,
+  onSave,
+  saving,
+  saveMessage,
+  saveError,
 }: {
-  preview: GeneratedPlanningPreview;
+  preview: GeneratedPersistablePreview;
   stale: boolean;
   busy: boolean;
   onRegenerate: () => void;
   onConfigureAvailability: () => void;
+  onSave: () => void;
+  saving: boolean;
+  saveMessage: string | null;
+  saveError: string | null;
 }) {
   const { proposal, snapshot } = preview;
   const critical = groupPlanningWarnings(proposal, snapshot).filter(
@@ -38,7 +46,7 @@ export function PlanProposalView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="mb-1 text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
-            Propuesta temporal · No guardada
+            {saveMessage ? "Borrador guardado" : "Propuesta · Borrador sin guardar"}
           </p>
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <CalendarDays className="size-4 text-primary" aria-hidden />
@@ -49,18 +57,49 @@ export function PlanProposalView({
             .
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="min-h-10 rounded-xl text-xs"
-          onClick={onRegenerate}
-          disabled={busy}
-        >
-          <RefreshCw className="size-3.5" aria-hidden />
-          Regenerar propuesta
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            className="min-h-10 rounded-xl text-xs"
+            onClick={onSave}
+            disabled={busy || stale || saving || Boolean(saveMessage)}
+          >
+            {saving ? (
+              <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+            ) : saveMessage ? (
+              <Check className="size-3.5" aria-hidden />
+            ) : (
+              <Save className="size-3.5" aria-hidden />
+            )}
+            {saving ? "Guardando…" : saveMessage ? "Guardado" : "Guardar borrador"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-10 rounded-xl text-xs"
+            onClick={onRegenerate}
+            disabled={busy}
+          >
+            <RefreshCw className="size-3.5" aria-hidden />
+            Regenerar propuesta
+          </Button>
+        </div>
       </div>
+      {saveMessage ? (
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+        >
+          {saveMessage}
+        </p>
+      ) : saveError ? (
+        <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {saveError}
+        </p>
+      ) : null}
       {stale ? (
         <div
           role="status"
