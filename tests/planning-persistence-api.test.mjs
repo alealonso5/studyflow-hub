@@ -164,6 +164,51 @@ test("accepted plans reject draft mutations and repeat acceptance without changi
   assert.deepEqual(await api.getStudyPlan(detail.plan.id), accepted);
 });
 
+test("cancellation preserves accepted history and blocks while releasing accepted state", async () => {
+  const { detail } = await saved();
+  const accepted = await api.acceptStudyPlan({ plan_id: detail.plan.id, expected_revision: 1 });
+  const cancelled = await api.cancelStudyPlan({ plan_id: detail.plan.id, expected_revision: 2 });
+  assert.equal(cancelled.plan.status, "cancelled");
+  assert.equal(cancelled.plan.revision, 3);
+  assert.equal(cancelled.plan.accepted_at, accepted.plan.accepted_at);
+  assert.deepEqual(cancelled.blocks, accepted.blocks);
+  assert.deepEqual(await api.getStudyPlan(detail.plan.id), cancelled);
+  assert.equal((await api.listStudyPlans({ status: "accepted" })).plans.length, 0);
+  assert.equal((await api.listStudyPlans({ status: "cancelled" })).plans.length, 1);
+  await assert.rejects(
+    api.cancelStudyPlan({ plan_id: detail.plan.id, expected_revision: 2 }),
+    kind("revision_conflict"),
+  );
+  await assert.rejects(
+    api.cancelStudyPlan({ plan_id: detail.plan.id, expected_revision: 3 }),
+    kind("not_accepted"),
+  );
+});
+
+test("another authenticated user cannot cancel an accepted plan", async () => {
+  const { detail } = await saved();
+  await api.acceptStudyPlan({ plan_id: detail.plan.id, expected_revision: 1 });
+  setSupabaseTestClient(createPersistenceRpcClient(db, previewUserB, calls));
+  await assert.rejects(
+    api.cancelStudyPlan({ plan_id: detail.plan.id, expected_revision: 2 }),
+    kind("not_found"),
+  );
+});
+
+test("simultaneous cancellation attempts cannot update the same plan twice", async () => {
+  const { detail } = await saved();
+  await api.acceptStudyPlan({ plan_id: detail.plan.id, expected_revision: 1 });
+  const results = await Promise.allSettled([
+    api.cancelStudyPlan({ plan_id: detail.plan.id, expected_revision: 2 }),
+    api.cancelStudyPlan({ plan_id: detail.plan.id, expected_revision: 2 }),
+  ]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+  const final = await api.getStudyPlan(detail.plan.id);
+  assert.equal(final.plan.status, "cancelled");
+  assert.equal(final.plan.revision, 3);
+});
+
 for (const [source, statement, args] of [
   ["subjects", "update public.subjects set name='Changed fixture' where id=$1", [uid(2, 1)]],
   ["exams", "update public.exams set exam_date='2026-11-04' where id=$1", [uid(4, 1)]],
@@ -314,6 +359,7 @@ test("error mapping distinguishes permissions, conflicts, staleness, reservation
     SF005: "overlap",
     SF006: "reservation_conflict",
     SF007: "not_found",
+    SF008: "not_accepted",
     40001: "concurrency",
     "40P01": "concurrency",
     57014: "concurrency",

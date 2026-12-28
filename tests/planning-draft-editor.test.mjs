@@ -504,6 +504,56 @@ test("known accepted date conflicts and owner mismatches fail closed", async () 
   assert.equal(writes, 0);
 });
 
+test("cancellation uses the opened accepted revision and reloads the cancelled history", async () => {
+  const opened = detail({
+    plan: { status: "accepted", revision: 5, accepted_at: "2026-11-02T10:00:00Z" },
+  });
+  const cancelled = { ...opened, plan: { ...opened.plan, status: "cancelled", revision: 6 } };
+  let command;
+  let reads = 0;
+  const result = await editor.cancelAcceptedPlan(opened, {
+    loadCurrent: async () => opened,
+    cancel: async (value) => ((command = value), cancelled),
+    loadConfirmed: async () => {
+      reads++;
+      return cancelled;
+    },
+  });
+  assert.deepEqual(command, { plan_id: opened.plan.id, expected_revision: 5 });
+  assert.equal(reads, 1);
+  assert.equal(result.plan.status, "cancelled");
+  assert.equal(result.blocks.length, opened.blocks.length);
+});
+
+test("cancellation fails closed for stale revisions, changed owners and nonaccepted plans", async () => {
+  const opened = detail({ plan: { status: "accepted", revision: 5 } });
+  let writes = 0;
+  await assert.rejects(
+    editor.cancelAcceptedPlan(opened, {
+      loadCurrent: async () => ({ ...opened, plan: { ...opened.plan, revision: 6 } }),
+      cancel: async () => writes++,
+    }),
+    /cambió desde que la abriste/,
+  );
+  await assert.rejects(
+    editor.cancelAcceptedPlan(opened, {
+      loadCurrent: async () => ({ ...opened, plan: { ...opened.plan, user_id: uid(1, 999) } }),
+      cancel: async () => writes++,
+    }),
+    /aislamiento/,
+  );
+  await assert.rejects(
+    editor.cancelAcceptedPlan(
+      { ...opened, plan: { ...opened.plan, status: "draft" } },
+      {
+        cancel: async () => writes++,
+      },
+    ),
+    /estén aceptadas/,
+  );
+  assert.equal(writes, 0);
+});
+
 test("successful edit submits only retained blocks with the revision that was opened", async () => {
   const opened = detail();
   const blocks = editor.editDraftBlock(

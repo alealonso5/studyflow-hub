@@ -131,7 +131,7 @@ export const planCursorSchema = z
 // Permite filtrar por estado y limitar el número de resultados.
 export const listPlansSchema = z
   .object({
-    status: z.enum(["draft", "accepted"]).optional(),
+    status: z.enum(["draft", "accepted", "cancelled"]).optional(),
     cursor: planCursorSchema.nullable().optional(),
     limit: z.number().int().min(1).max(100).default(50),
   })
@@ -149,7 +149,7 @@ export const studyPlanSchema = z
     start_date: planningDateSchema,
     end_date: planningDateSchema,
     engine_version: z.literal("weekly-v1"),
-    status: z.enum(["draft", "accepted"]),
+    status: z.enum(["draft", "accepted", "cancelled"]),
     revision: planRevisionSchema,
     source_revision: sourceRevisionSchema,
     source_snapshot: z.record(z.unknown()),

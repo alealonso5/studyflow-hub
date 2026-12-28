@@ -1,6 +1,7 @@
 import { addCivilDays, getEffectiveAvailabilityForDate } from "../../availability/helpers";
 import {
   acceptStudyPlan,
+  cancelStudyPlan,
   getStudyPlan,
   listStudyPlans,
   updateStudyPlanDraft,
@@ -276,6 +277,43 @@ export async function acceptDraftPlan(
   if (confirmed.plan.status !== "accepted")
     throw new Error(
       "No se pudo confirmar la aceptación. Recarga el plan para comprobar su estado.",
+    );
+  return confirmed;
+}
+
+export async function cancelAcceptedPlan(
+  opened: StudyPlanDetail,
+  dependencies: {
+    loadCurrent?: typeof getStudyPlan;
+    cancel?: typeof cancelStudyPlan;
+    loadConfirmed?: typeof getStudyPlan;
+  } = {},
+) {
+  const loadCurrent = dependencies.loadCurrent ?? getStudyPlan;
+  const cancel = dependencies.cancel ?? cancelStudyPlan;
+  const loadConfirmed = dependencies.loadConfirmed ?? getStudyPlan;
+  if (opened.plan.status !== "accepted")
+    throw new Error("Solo puedes cancelar planificaciones que estén aceptadas.");
+  const current = await loadCurrent(opened.plan.id);
+  if (current.plan.id !== opened.plan.id || current.plan.user_id !== opened.plan.user_id)
+    throw new Error("No se pudo comprobar el aislamiento de esta planificación.");
+  if (current.plan.revision !== opened.plan.revision)
+    throw new Error("Esta planificación cambió desde que la abriste. Recárgala antes de cancelar.");
+  if (current.plan.status !== "accepted")
+    throw new Error("Solo puedes cancelar planificaciones que estén aceptadas.");
+
+  const result = await cancel({
+    plan_id: opened.plan.id,
+    expected_revision: opened.plan.revision,
+  });
+  if (result.plan.status !== "cancelled")
+    throw new Error(
+      "No se pudo confirmar la cancelación. Recarga el plan para comprobar su estado.",
+    );
+  const confirmed = await loadConfirmed(opened.plan.id);
+  if (confirmed.plan.status !== "cancelled")
+    throw new Error(
+      "No se pudo confirmar la cancelación. Recarga el plan para comprobar su estado.",
     );
   return confirmed;
 }

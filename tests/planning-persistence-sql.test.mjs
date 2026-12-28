@@ -9,7 +9,7 @@ before(async () => {
 after(async () => {
   await db?.close();
 });
-test("all eight actual migrations install in isolated PostgreSQL/WASM", async () => {
+test("all nine actual migrations install in isolated PostgreSQL/WASM", async () => {
   const { rows } = await db.query(
     "select count(*)::int as total from pg_tables where schemaname='public' and tablename in ('subjects','documents','exams','subject_topics','study_tasks','study_availability','availability_overrides','study_plans','study_blocks')",
   );
@@ -23,7 +23,7 @@ test("the 159 historical SQL assertions remain valid after migration eight", asy
   assert.ok(summary);
   assert.equal(Number(summary.aserciones_superadas), 159);
 });
-test("transactional persistence SQL covers 163 security and business-rule assertions", async () => {
+test("transactional persistence SQL covers 171 security and business-rule assertions", async () => {
   const results = await db.exec(
     await readFile(new URL("../supabase/tests/planning_persistence.sql", import.meta.url), "utf8"),
   );
@@ -31,7 +31,7 @@ test("transactional persistence SQL covers 163 security and business-rule assert
     .flatMap((r) => r.rows)
     .find((r) => r.resultado === "PASS_PERSISTENCE_SQL_SIMULATED_AUTH");
   assert.ok(summary);
-  assert.equal(Number(summary.aserciones_superadas), 163);
+  assert.equal(Number(summary.aserciones_superadas), 171);
 });
 test("SQL fixtures and private counters are rolled back, with no residual users or plans", async () => {
   for (const table of [

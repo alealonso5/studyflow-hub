@@ -62,6 +62,7 @@ export function createPersistenceRpcClient(db, userId, calls = []) {
     "list_study_plans",
     "update_study_plan_draft",
     "accept_study_plan",
+    "cancel_study_plan",
   ]);
   return {
     async rpc(name, args) {

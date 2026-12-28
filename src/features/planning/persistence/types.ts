@@ -54,6 +54,7 @@ export type PlanningPersistenceErrorKind =
   | "revision_conflict"
   | "stale_source"
   | "immutable_plan"
+  | "not_accepted"
   | "overlap"
   | "reservation_conflict"
   | "not_found"

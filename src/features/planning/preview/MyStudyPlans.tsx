@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { addCivilDays } from "../../availability/helpers";
 import { formatPlanningDate } from "../civil-dates";
+import { planSelectionAfterClick } from "./plan-selection";
 import {
   getStudyPlan,
   listStudyPlans,
@@ -38,6 +39,7 @@ import {
   removeDraftBlock,
   loadAcceptedPlanReservations,
   acceptDraftPlan,
+  cancelAcceptedPlan,
   saveDraftEdits,
   validateDraftBlockEdits,
   type EditableDraftBlock,
@@ -45,8 +47,10 @@ import {
 
 const pageSize = 25;
 
-function statusLabel(status: "draft" | "accepted") {
-  return status === "accepted" ? "Aceptado" : "Borrador";
+function statusLabel(status: "draft" | "accepted" | "cancelled") {
+  if (status === "accepted") return "Aceptado";
+  if (status === "cancelled") return "Cancelado";
+  return "Borrador";
 }
 
 function DraftPlanEditor({
@@ -570,6 +574,11 @@ export function PlanDetail({
   const [acceptError, setAcceptError] = useState<string | null>(null);
   const [reloadAfterAcceptError, setReloadAfterAcceptError] = useState(false);
   const acceptanceLock = useRef(createDraftSaveLock()).current;
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [canceling, setCanceling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [reloadAfterCancelError, setReloadAfterCancelError] = useState(false);
+  const cancellationLock = useRef(createDraftSaveLock()).current;
   const canEdit =
     detail.plan.status === "draft" &&
     !detail.is_stale &&
@@ -628,6 +637,54 @@ export function PlanDetail({
     }
   }
 
+  async function cancelPlan() {
+    await cancellationLock.run(async () => {
+      setCanceling(true);
+      setCancelError(null);
+      setReloadAfterCancelError(false);
+      setConfirmCancel(false);
+      try {
+        const confirmed = await cancelAcceptedPlan(detail);
+        onSaved(confirmed);
+        toast.success("Planificación cancelada. Se liberaron sus reservas.");
+      } catch (cause) {
+        const message =
+          cause instanceof PlanningPersistenceError
+            ? cause.message
+            : cause instanceof Error
+              ? cause.message
+              : "No se pudo cancelar la planificación. Comprueba tu sesión y conexión.";
+        setCancelError(message);
+        setReloadAfterCancelError(
+          cause instanceof PlanningPersistenceError && cause.kind === "network",
+        );
+        toast.error(message);
+      } finally {
+        setCanceling(false);
+      }
+    });
+  }
+
+  async function reloadCancellationState() {
+    try {
+      const current = await onReload();
+      if (!current) throw new Error("No se pudo recargar la planificación.");
+      setCancelError(null);
+      setReloadAfterCancelError(false);
+      if (current.plan.status === "cancelled") {
+        onSaved(current);
+        toast.success("La planificación figura como cancelada.");
+      } else {
+        toast.message("La planificación sigue como aceptada.");
+      }
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : "No se pudo recargar la planificación.";
+      setCancelError(message);
+      toast.error(message);
+    }
+  }
+
   if (editing)
     return (
       <DraftPlanEditor
@@ -681,6 +738,22 @@ export function PlanDetail({
               Aceptar planificación
             </Button>
           ) : null}
+          {plan.status === "accepted" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="rounded-xl text-destructive"
+              disabled={canceling}
+              onClick={() => {
+                setCancelError(null);
+                setConfirmCancel(true);
+              }}
+            >
+              {canceling ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+              Cancelar planificación
+            </Button>
+          ) : null}
           {canEdit ? (
             <Button type="button" size="sm" className="rounded-xl" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" aria-hidden />
@@ -729,7 +802,7 @@ export function PlanDetail({
             <AlertDialogTitle>¿Aceptar esta planificación?</AlertDialogTitle>
             <AlertDialogDescription>
               El plan quedará confirmado y sus bloques no podrán editarse. Aceptarlo no significa
-              que hayas completado las tareas. Actualmente no es posible cancelar planes aceptados.
+              que hayas completado las tareas. Puedes cancelarlo después para liberar sus reservas.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -742,6 +815,47 @@ export function PlanDetail({
               }}
             >
               Aceptar planificación
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {cancelError ? (
+        <div
+          role="alert"
+          className="space-y-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <p>{cancelError}</p>
+          {reloadAfterCancelError ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void reloadCancellationState()}
+            >
+              Recargar plan
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Cancelar esta planificación?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se liberarán las reservas de minutos y fechas. El plan y sus bloques se conservarán
+              para consulta, y el progreso de tus tareas no cambiará. No podrás reactivar este plan.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={canceling}>Volver</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={canceling}
+              onClick={(event) => {
+                event.preventDefault();
+                void cancelPlan();
+              }}
+            >
+              Cancelar planificación
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -842,6 +956,7 @@ export function PlanListItem({
     <button
       type="button"
       aria-pressed={selected}
+      aria-expanded={selected}
       onClick={onSelect}
       className={
         "flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +
@@ -863,7 +978,9 @@ export function PlanListItem({
             "rounded-full px-2 py-1 text-[10px] font-semibold " +
             (plan.status === "accepted"
               ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
-              : "bg-muted text-muted-foreground")
+              : plan.status === "cancelled"
+                ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200"
+                : "bg-muted text-muted-foreground")
           }
         >
           {statusLabel(plan.status)}
@@ -906,13 +1023,11 @@ export function MyStudyPlans({ userId }: { userId: string }) {
   const planRows = plans.data?.pages.flatMap((page) => page.plans) ?? [];
 
   function selectPlan(planId: string) {
-    if (
-      selectedPlanId !== planId &&
-      dirtyDraftEditing &&
-      !window.confirm("Tienes cambios sin guardar. ¿Quieres salir y descartarlos?")
-    )
-      return;
-    setSelectedPlanId(planId);
+    setSelectedPlanId(
+      planSelectionAfterClick(selectedPlanId, planId, dirtyDraftEditing, () =>
+        window.confirm("Tienes cambios sin guardar. ¿Quieres salir y descartarlos?"),
+      ),
+    );
   }
 
   return (
