@@ -1,9 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
 
 import { AppLayout, PageHeader } from "@/components/layout/AppLayout";
 import { cn } from "@/lib/utils";
 import { calendarEvents, exams } from "@/lib/mock-data";
+import {
+  calendarMonthCells,
+  calendarMonthStart,
+  shiftCalendarMonth,
+} from "@/features/calendar/calendar-month";
 
 export const Route = createFileRoute("/calendario")({
   head: () => ({
@@ -31,34 +37,50 @@ const eventLabels = {
 } as const;
 
 function Calendario() {
-  // October 2025: starts Wednesday (index 2 with Mon-first), 31 days.
-  const firstWeekday = 2; // 0 = Lunes
-  const daysInMonth = 31;
-  const today = 18;
+  const [visibleMonth, setVisibleMonth] = useState(() => {
+    const now = new Date();
+    return calendarMonthStart(now);
+  });
+  const year = visibleMonth.getFullYear();
+  const month = visibleMonth.getMonth();
+  const now = new Date();
+  const isCurrentMonth = now.getFullYear() === year && now.getMonth() === month;
+  const isDemoMonth = year === 2025 && month === 9;
+  const monthLabel = new Intl.DateTimeFormat("es", { month: "long", year: "numeric" }).format(
+    visibleMonth,
+  );
 
-  const cells: (number | null)[] = [
-    ...Array(firstWeekday).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
+  const cells = calendarMonthCells(year, month);
 
   return (
     <AppLayout>
       <PageHeader
         title="Calendario"
-        subtitle="Octubre 2025 · exámenes, clases y sesiones de estudio."
+        subtitle="Vista de demostración; los eventos no están conectados a tus datos."
       />
 
       <div className="grid grid-cols-12 gap-5">
         <section className="col-span-12 lg:col-span-8">
           <div className="rounded-3xl bg-card p-5 shadow-card ring-1 ring-border sm:p-6">
             <div className="mb-5 flex items-center justify-between">
-              <h3 className="text-lg font-bold tracking-tight text-foreground">Octubre 2025</h3>
+              <h3 className="text-lg font-bold capitalize tracking-tight text-foreground">
+                {monthLabel}
+              </h3>
               <div className="flex items-center gap-1">
-                <button className="grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted">
+                <button
+                  type="button"
+                  aria-label="Mes anterior"
+                  onClick={() => setVisibleMonth((current) => shiftCalendarMonth(current, -1))}
+                  className="grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted"
+                >
                   <ChevronLeft className="size-4" />
                 </button>
-                <button className="grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted">
+                <button
+                  type="button"
+                  aria-label="Mes siguiente"
+                  onClick={() => setVisibleMonth((current) => shiftCalendarMonth(current, 1))}
+                  className="grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted"
+                >
                   <ChevronRight className="size-4" />
                 </button>
               </div>
@@ -75,8 +97,8 @@ function Calendario() {
               ))}
               {cells.map((day, i) => {
                 if (day === null) return <div key={i} />;
-                const events = calendarEvents[day] ?? [];
-                const isToday = day === today;
+                const events = isDemoMonth ? (calendarEvents[day] ?? []) : [];
+                const isToday = isCurrentMonth && day === now.getDate();
                 return (
                   <div
                     key={i}

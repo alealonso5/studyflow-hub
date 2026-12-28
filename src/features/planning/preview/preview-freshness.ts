@@ -15,6 +15,10 @@ export function isPlanningSourceQuery(key: QueryKey, userId: string): boolean {
 function sameRows(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (!Array.isArray(left) || !Array.isArray(right)) return false;
+  const expectedKeys =
+    right[0] && typeof right[0] === "object" && !Array.isArray(right[0])
+      ? Object.keys(right[0])
+      : undefined;
   const ordered = (rows: unknown[]) =>
     [...rows].sort((a, b) => {
       const key = (row: unknown) =>
@@ -23,7 +27,11 @@ function sameRows(left: unknown, right: unknown): boolean {
     });
   const canonical = (_key: string, value: unknown) =>
     value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([key]) => !expectedKeys || expectedKeys.includes(key))
+            .sort(([a], [b]) => a.localeCompare(b)),
+        )
       : value;
   return JSON.stringify(ordered(left), canonical) === JSON.stringify(ordered(right), canonical);
 }

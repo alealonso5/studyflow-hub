@@ -1,4 +1,4 @@
--- Dedicated TEST/local only, run as postgres AFTER migration 8 is reviewed/applied.
+-- Dedicated TEST/local only, run as postgres AFTER migration 9 is reviewed/applied.
 -- Random, transaction-local fixtures. No VALIDACION rows are read/modified.
 -- SQL roles/claims simulated: NOT a test of real Auth, HTTP or simultaneous sessions.
 begin;
@@ -84,7 +84,7 @@ begin
   for f in select p.oid,p.proname,p.proconfig from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='planning_private' or (n.nspname='public' and p.proname in (
       'get_planning_source_snapshot','save_study_plan_draft','get_study_plan','list_study_plans',
-      'update_study_plan_draft','accept_study_plan'))
+      'update_study_plan_draft','accept_study_plan','cancel_study_plan'))
   loop
     perform pg_temp.assert_true(f.proconfig @> array['search_path=""'],f.proname||': pinned search_path');
     perform pg_temp.assert_true(not has_function_privilege('anon',f.oid,'EXECUTE'),f.proname||': anon EXECUTE revoked');
@@ -322,6 +322,26 @@ select pg_temp.remember('reservation2',public.update_study_plan_draft(
 select pg_temp.remember('reservation2',public.accept_study_plan((pg_temp.recall('reservation2')->'plan'->>'id')::uuid,2));
 select pg_temp.assert_true(pg_temp.recall('reservation2')->'plan'->>'status'='accepted',
   'non-overlapping horizon and exact remaining reservation accepted');
+select pg_temp.remember('reservation2_accepted_at',pg_temp.recall('reservation2')->'plan'->'accepted_at');
+select pg_temp.remember('reservation2',public.cancel_study_plan(
+  (pg_temp.recall('reservation2')->'plan'->>'id')::uuid,3));
+select pg_temp.assert_true(pg_temp.recall('reservation2')->'plan'->>'status'='cancelled'
+  and pg_temp.recall('reservation2')->'plan'->>'revision'='4'
+  and pg_temp.recall('reservation2')->'plan'->'accepted_at'=pg_temp.recall('reservation2_accepted_at'),
+  'cancellation increments revision and preserves acceptance history');
+select pg_temp.assert_true(jsonb_array_length(pg_temp.recall('reservation2')->'blocks')=1,
+  'cancellation retains historical blocks');
+select pg_temp.expect_error($s$select public.cancel_study_plan((pg_temp.recall('reservation2')->'plan'->>'id')::uuid,3)$s$,
+  'SF002','old-revision cancellation is rejected');
+select pg_temp.expect_error($s$select public.cancel_study_plan((pg_temp.recall('reservation2')->'plan'->>'id')::uuid,4)$s$,
+  'SF008','cancelled plan cannot be cancelled again');
+select pg_temp.remember('reservation3',public.save_study_plan_draft('2026-11-23',pg_temp.source_revision(),
+  jsonb_build_array(jsonb_build_object('task_id',pg_temp.fixture_id('ta2'),'subject_id',pg_temp.fixture_id('sa2'),
+    'date','2026-11-23','order',1,'minutes',30))));
+select pg_temp.remember('reservation3',public.accept_study_plan(
+  (pg_temp.recall('reservation3')->'plan'->>'id')::uuid,1));
+select pg_temp.assert_true(pg_temp.recall('reservation3')->'plan'->>'status'='accepted',
+  'a new plan can use minutes released by cancellation');
 
 -- Pagination uses a total key, including ties in created_at inside this transaction.
 select pg_temp.remember('page1',public.list_study_plans(null,null,null,1));
@@ -391,6 +411,7 @@ select pg_temp.expect_error($s$select * from public.study_plans$s$,'42501','anon
 select pg_temp.expect_error($s$select * from public.study_blocks$s$,'42501','anon cannot read blocks');
 select pg_temp.expect_error($s$select public.get_planning_source_snapshot('2026-11-02')$s$,'42501','anon cannot obtain snapshot');
 select pg_temp.expect_error($s$select public.accept_study_plan(gen_random_uuid(),1)$s$,'42501','anon cannot accept');
+select pg_temp.expect_error($s$select public.cancel_study_plan(gen_random_uuid(),1)$s$,'42501','anon cannot cancel');
 select pg_temp.expect_error($s$select public.list_study_plans()$s$,'42501','anon cannot list plans');
 reset role;
 

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronDown, Loader2, Settings2, Sparkles } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Loader2, Settings2, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { AvailabilitySettings } from "../../availability/AvailabilitySettings";
 import { PlanningError, PlanningField, PlanningLoading } from "../components/PlanningFeedback";
 import { useLocalToday } from "../use-local-today";
 import { PlanProposalView } from "./PlanProposalView";
+import { MyStudyPlans } from "./MyStudyPlans";
 import {
   createPreviewFreshness,
   isPreviewStale,
@@ -21,8 +22,11 @@ import {
 import {
   planningPreviewError,
   previewRange,
-  requestPlanningPreview,
-  type GeneratedPlanningPreview,
+  createSingleFlight,
+  requestPersistablePlanningPreview,
+  saveGeneratedPreview,
+  StalePlanningProposalError,
+  type GeneratedPersistablePreview,
   type PlanningSnapshot,
 } from "./preview-data";
 
@@ -78,9 +82,18 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
   const snapshotRef = useRef<PlanningSnapshot | null>(null);
   const [freshness] = useState(() => createPreviewFreshness(setRevision));
   const [result, setResult] = useState<{
-    preview: GeneratedPlanningPreview;
+    preview: GeneratedPersistablePreview;
     revision: number;
   } | null>(null);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveDraft = useMemo(
+    () =>
+      createSingleFlight((preview: GeneratedPersistablePreview) =>
+        saveGeneratedPreview(preview, userId),
+      ),
+    [userId],
+  );
   let validDate = true;
   try {
     previewRange(startDate);
@@ -108,14 +121,37 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
     mutationKey: ["planning-preview-generation", userId],
     gcTime: 0,
     mutationFn: ({ date }: { date: string }) =>
-      freshness.generate(() => requestPlanningPreview(client, userId, date)),
+      freshness.generate(() => requestPersistablePlanningPreview(userId, date)),
     onMutate: () => {
       snapshotRef.current = null;
       setResult(null);
+      setSaveMessage(null);
+      setSaveError(null);
     },
     onSuccess: ({ preview, revision }) => {
       snapshotRef.current = preview.snapshot;
       setResult({ preview, revision });
+    },
+    retry: false,
+  });
+  const saving = useMutation({
+    mutationKey: ["planning-preview-save", userId],
+    gcTime: 0,
+    mutationFn: saveDraft,
+    onSuccess: () => {
+      setSaveError(null);
+      setSaveMessage("Borrador guardado. Tu progreso y tus tareas no han cambiado.");
+      void client.invalidateQueries({ queryKey: ["study-plans", userId] });
+    },
+    onError: (error) => {
+      setSaveMessage(null);
+      setSaveError(
+        error instanceof StalePlanningProposalError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "No se pudo guardar el borrador. Comprueba tu sesión y conexión.",
+      );
     },
     retry: false,
   });
@@ -248,9 +284,19 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
         <PlanProposalView
           preview={result.preview}
           stale={stale}
-          busy={generation.isPending || !validDate}
+          busy={generation.isPending || saving.isPending || !validDate}
           onRegenerate={generate}
           onConfigureAvailability={openAvailability}
+          onSave={() => {
+            if (!stale && !saving.isPending) {
+              setSaveMessage(null);
+              setSaveError(null);
+              saving.mutate(result.preview);
+            }
+          }}
+          saving={saving.isPending}
+          saveMessage={saveMessage}
+          saveError={saveError}
         />
       ) : !generation.isPending && !failure ? (
         <div className="flex items-start gap-4 rounded-2xl border border-dashed border-border bg-card/60 px-5 py-8">
@@ -264,6 +310,7 @@ export function PlanningWorkspace({ userId }: { userId: string }) {
           </div>
         </div>
       ) : null}
+      <MyStudyPlans key={userId} userId={userId} />
     </div>
   );
 }

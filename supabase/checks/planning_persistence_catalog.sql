@@ -1,5 +1,5 @@
 -- Read-only, one visible result for SQL Editor. No academic data or credentials.
--- Run as postgres after the reviewed migration 8, exclusively in TEST.
+-- Run as postgres after the reviewed migration 9, exclusively in TEST.
 with expected_tables(name) as (
   values ('study_plans'),('study_blocks')
 ), tables as (
@@ -13,7 +13,8 @@ with expected_tables(name) as (
   values ('public.get_planning_source_snapshot(date,integer)'),
     ('public.save_study_plan_draft(date,text,jsonb,integer)'),
     ('public.get_study_plan(uuid)'),('public.list_study_plans(text,timestamptz,uuid,integer)'),
-    ('public.update_study_plan_draft(uuid,integer,jsonb)'),('public.accept_study_plan(uuid,integer)')
+    ('public.update_study_plan_draft(uuid,integer,jsonb)'),('public.accept_study_plan(uuid,integer)'),
+    ('public.cancel_study_plan(uuid,integer)')
 ), functions as (
   select s.signature,p.oid,p.prosecdef,p.proconfig,
     pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated_execute,

@@ -33,6 +33,7 @@ const messages: Record<PlanningPersistenceErrorKind, string> = {
   stale_source:
     "Los datos de estudio han cambiado. Genera otra propuesta desde un snapshot actualizado.",
   immutable_plan: "El plan ya está aceptado y no puede editarse como borrador.",
+  not_accepted: "Solo puedes cancelar planificaciones que estén aceptadas.",
   overlap: "Ya tienes un plan aceptado que coincide con estas fechas.",
   reservation_conflict:
     "Los minutos propuestos superan el trabajo pendiente o ya están reservados en otro plan aceptado.",
@@ -71,6 +72,7 @@ export function mapPlanningPersistenceError(error: { code?: string; message?: st
     SF005: "overlap",
     SF006: "reservation_conflict",
     SF007: "not_found",
+    SF008: "not_accepted",
     "40001": "concurrency",
     "40P01": "concurrency",
     "55P03": "concurrency",
@@ -209,6 +211,18 @@ export function acceptStudyPlan(input: StudyPlanCommand) {
   const values = parseInput(planCommandSchema, input);
   return rpc(
     "accept_study_plan",
+    {
+      p_plan_id: values.plan_id,
+      p_expected_revision: values.expected_revision,
+    },
+    planDetailSchema,
+  );
+}
+
+export function cancelStudyPlan(input: StudyPlanCommand) {
+  const values = parseInput(planCommandSchema, input);
+  return rpc(
+    "cancel_study_plan",
     {
       p_plan_id: values.plan_id,
       p_expected_revision: values.expected_revision,
