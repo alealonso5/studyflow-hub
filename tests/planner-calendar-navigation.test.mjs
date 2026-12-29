@@ -20,3 +20,8 @@ test("month grid includes the correct weekdays and leap-year day count", () => {
   assert.equal(februaryLeap[1], 1);
   assert.equal(februaryLeap.length % 7, 0);
 });
+
+test("monthly grid produces five or six complete week rows for responsive sizing", () => {
+  assert.equal(calendar.calendarMonthCells(2026, 1).length / 7, 5);
+  assert.equal(calendar.calendarMonthCells(2026, 10).length / 7, 6);
+});

@@ -7,7 +7,13 @@ import { useAuth } from "@/features/auth/useAuth";
 import { navItems } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 
-export function AppLayout({ children }: { children: ReactNode }) {
+export function AppLayout({
+  children,
+  viewportFit = false,
+}: {
+  children: ReactNode;
+  viewportFit?: boolean;
+}) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const { signOut, user } = useAuth();
@@ -23,10 +29,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="app-canvas flex min-h-screen w-full bg-background">
+    <div
+      className={cn(
+        "app-canvas flex min-h-screen w-full bg-background",
+        viewportFit && "lg:h-dvh lg:min-h-0 lg:overflow-hidden",
+      )}
+    >
       <Sidebar />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={cn("flex min-w-0 flex-1 flex-col", viewportFit && "lg:min-h-0")}>
         <header className="sticky top-0 z-20 border-b border-border/70 bg-background/[0.88] px-4 py-3 backdrop-blur-xl md:hidden">
           <div className="flex items-center justify-between gap-3">
             <Link to="/" className="flex min-w-0 items-center gap-2">
@@ -89,8 +100,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </nav>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 md:px-8 lg:px-10 lg:py-8 xl:px-12">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
+        <main
+          className={cn(
+            "flex-1 px-4 py-6 sm:px-6 md:px-8 lg:px-10 lg:py-8 xl:px-12",
+            viewportFit && "lg:min-h-0 lg:overflow-hidden lg:py-3",
+          )}
+        >
+          <div className={cn("mx-auto w-full max-w-7xl", viewportFit && "lg:h-full lg:min-h-0")}>
+            {children}
+          </div>
         </main>
       </div>
     </div>
